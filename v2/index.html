@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>霧港館的第六個人｜解謎版</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game" class="game">
+    <!-- 場景舞台：16:9，熱區以百分比定位 -->
+    <div id="stage" class="stage">
+      <img id="scene-img" class="scene-img" alt="" />
+      <div id="hotspots" class="hotspots"></div>
+      <div class="vignette"></div>
+      <div id="dust" class="dust"></div>
+      <div id="scene-title" class="scene-title"></div>
+    </div>
+
+    <!-- 左上角功能鈕 -->
+    <div class="top-bar">
+      <button id="btn-map" class="icon-btn" title="館內地圖">地圖</button>
+      <button id="btn-file" class="icon-btn" title="卷宗">卷宗 <span id="file-count">0/5</span></button>
+      <button id="btn-hint" class="icon-btn" title="提示">提示</button>
+      <button id="btn-court" class="icon-btn court-btn hidden" title="開庭">開庭</button>
+      <button id="btn-sound" class="icon-btn" title="音效">音效</button>
+    </div>
+
+    <!-- 紅色敘事字條 -->
+    <div id="narration" class="narration hidden"><p id="narration-text"></p></div>
+
+    <!-- 底部道具欄 -->
+    <div class="inventory">
+      <div id="item-label" class="item-label hidden"><span class="lens">◎</span><span id="item-label-text"></span></div>
+      <div id="slots" class="slots"></div>
+    </div>
+
+    <!-- 全畫面覆蓋層：機關、證物、卷宗、地圖、法庭 -->
+    <div id="overlay" class="overlay hidden">
+      <div id="overlay-box" class="overlay-box"></div>
+    </div>
+
+    <!-- 標題畫面 -->
+    <div id="title-screen" class="title-screen">
+      <div class="title-inner">
+        <p class="title-kicker">AI 逆轉法庭・解謎版</p>
+        <h1 class="title-main">霧港館的<br />第六個人</h1>
+        <p class="title-sub">閉館後的 18:42，玻璃裡總會多出一個人。</p>
+        <div class="title-actions">
+          <button id="btn-start" class="red-btn">開始調查</button>
+          <button id="btn-continue" class="ghost-btn hidden">繼續上次進度</button>
+        </div>
+        <p class="title-note">建議橫向遊玩・點擊畫面中可疑之處，選取道具後再點物件即可使用</p>
+      </div>
+    </div>
+
+    <div id="flash" class="flash"></div>
+  </div>
+
+  <!-- 案件真相、證物、證詞與判定規則沿用原版資料，確保兩版設定一致 -->
+  <script src="../web/game_data.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
