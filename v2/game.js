@@ -447,13 +447,31 @@
         if (code === "1842") {
           setFlag("terminalUnlocked"); sfx.unlock();
           screen.textContent = "ACCESS GRANTED"; screen.classList.add("ok");
-          setTimeout(() => { addEvidence("E1"); narrate("主機解鎖了。辦公桌抽屜傳來一聲電子鎖彈開的聲響。"); }, 700);
+          setTimeout(playCCTV, 700);
           return;
         }
         sfx.deny(); screen.textContent = "密碼錯誤"; screen.classList.add("err"); code = ""; return;
       } else if (code.length < 4) code += k;
       show();
     }));
+  }
+
+  // 主機解鎖後播放 18:42 的入口監視器畫面（4 格循環），收進卷宗後得到 E1
+  function playCCTV() {
+    const frames = [["18:41:57", 1100], ["18:42:03", 1300], ["18:42:06", 1500], ["18:42:15", 1100]];
+    openOverlay(`<div class="cctv"><p class="kicker">門禁監控主機・2F B 展廳入口・CAM 03</p>
+      <div class="cctv-screen" id="cctv"><span class="cctv-rec">● REC</span><span class="cctv-time" id="cctv-time"></span></div>
+      <p class="hint-line">18:42，一個長髮的人影在讀卡機前刷了卡——紀錄顯示是策展人的識別證。</p>
+      <button class="red-btn close-ov" data-close id="cctv-take">收進卷宗</button></div>`, "wide");
+    let i = 0;
+    const step = () => {
+      const scr = $("cctv"); if (!scr) return;
+      scr.style.backgroundPosition = `${i * 100 / 3}% 0`; $("cctv-time").textContent = `2026-11-08  ${frames[i][0]}`;
+      tone(1200, 0.02, "square", 0.015);
+      setTimeout(step, frames[i][1]); i = (i + 1) % frames.length;
+    };
+    step();
+    $("cctv-take").addEventListener("click", () => setTimeout(() => { addEvidence("E1"); narrate("主機解鎖了。辦公桌抽屜傳來一聲電子鎖彈開的聲響。"); }, 30));
   }
 
   // ---------------- 機關 2：警報分區開關 ----------------
@@ -564,30 +582,36 @@
       </div>`, "wide");
     const cv = $("uv"); const ctx = cv.getContext("2d"); const W = cv.width, H = cv.height;
     const img = new Image(); img.src = asset(SCENES.gallery.image);
+    const uvl = new Image(); uvl.src = asset("assets/v2/fx/story/uv_reveal_layer.png"); // 與場景圖逐像素對齊的螢光層
     // 只畫出畫框部分：來源圖中畫面約位於 37%–63% × 30%–60%
     const src = { x: 0.37, y: 0.3, w: 0.26, h: 0.3 };
     const targets = [
-      { id: "figure", x: 0.42, y: 0.52, r: 0.09, found: false, t: 0 },
-      { id: "sign", x: 0.8, y: 0.84, r: 0.08, found: false, t: 0 },
+      { id: "figure", x: 0.64, y: 0.55, r: 0.1, found: false, t: 0 },
+      { id: "sign", x: 0.83, y: 0.88, r: 0.08, found: false, t: 0 },
     ];
     let mx = -999, my = -999, last = performance.now(), finished = false;
     function hidden(c, alpha = 1) {
+      if (uvl.complete && uvl.naturalWidth) {
+        c.save(); c.globalAlpha = alpha; c.globalCompositeOperation = "screen";
+        c.drawImage(uvl, uvl.naturalWidth * src.x, uvl.naturalHeight * src.y, uvl.naturalWidth * src.w, uvl.naturalHeight * src.h, 0, 0, W, H);
+        c.restore(); return;
+      }
       if (art.closeup_ghost) {
         const g = art.closeup_ghost, h = H * 0.62, w = h * g.naturalWidth / g.naturalHeight;
-        c.save(); c.globalAlpha = alpha * 0.9; c.globalCompositeOperation = "screen"; c.drawImage(g, W * 0.42 - w / 2, H * 0.52 - h * 0.45, w, h); c.restore();
+        c.save(); c.globalAlpha = alpha * 0.9; c.globalCompositeOperation = "screen"; c.drawImage(g, W * 0.64 - w / 2, H * 0.55 - h * 0.45, w, h); c.restore();
         c.save(); c.globalAlpha = alpha; c.shadowColor = "rgba(190,140,255,0.9)"; c.shadowBlur = 12;
-        c.fillStyle = "rgba(225,200,255,0.85)"; c.font = "italic bold 30px serif"; c.fillText("林月琴", W * 0.72, H * 0.86); c.restore();
+        c.fillStyle = "rgba(225,200,255,0.85)"; c.font = "italic bold 30px serif"; c.fillText("林月琴", W * 0.74, H * 0.92); c.restore();
         return;
       }
       // 女子輪廓：半透明、帶光暈，像是浮在清漆底下
       c.save(); c.globalAlpha = alpha; c.filter = "blur(3px)"; c.shadowColor = "rgba(190,140,255,0.9)"; c.shadowBlur = 24;
-      c.translate(W * 0.42, H * 0.52); c.fillStyle = "rgba(205,175,255,0.42)";
+      c.translate(W * 0.64, H * 0.55); c.fillStyle = "rgba(205,175,255,0.42)";
       c.beginPath(); c.ellipse(0, -70, 22, 27, 0, 0, Math.PI * 2); c.fill();
       c.beginPath(); c.moveTo(-26, -40); c.quadraticCurveTo(-60, 60, -45, 120); c.lineTo(45, 120); c.quadraticCurveTo(60, 60, 26, -40); c.closePath(); c.fill();
       c.restore();
       // 被覆蓋的署名
       c.save(); c.globalAlpha = alpha; c.shadowColor = "rgba(190,140,255,0.9)"; c.shadowBlur = 12;
-      c.fillStyle = "rgba(225,200,255,0.85)"; c.font = "italic bold 30px serif"; c.fillText("林月琴", W * 0.72, H * 0.86);
+      c.fillStyle = "rgba(225,200,255,0.85)"; c.font = "italic bold 30px serif"; c.fillText("林月琴", W * 0.74, H * 0.92);
       c.restore();
     }
     function frame(now) {
@@ -892,7 +916,8 @@
     return `提示：${GD.STATEMENTS[stmt].witness_name}的證言，可以用 ${ev} 推翻。`;
   }
   function objection() {
-    const o = document.createElement("div"); o.className = "objection"; o.textContent = "異議！";
+    const o = document.createElement("div"); o.className = "objection"; o.innerHTML = "<span>異議！</span>";
+    const ring = document.createElement("div"); ring.className = "objection-ring"; document.body.appendChild(ring); setTimeout(() => ring.remove(), 900);
     document.body.appendChild(o); setTimeout(() => o.remove(), 1100);
   }
 

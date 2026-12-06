@@ -14,18 +14,23 @@
   };
   const BASE = "../assets/v2/fx/";
   const GHOST = BASE + "ghost_silhouette.png";
+  const TEX = BASE + "tex/";
 
   const VERT = `attribute vec2 p; varying vec2 vUv;
 void main() { vUv = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0., 1.); }`;
 
   const FRAG = `precision mediump float;
 varying vec2 vUv;
-uniform sampler2D uImg, uDepth, uScreen, uLight, uGhost;
+uniform sampler2D uImg, uDepth, uScreen, uLight, uGhost, uPack, uScratch, uDirt;
 uniform vec2 uRes, uMouse;
-uniform float uTime, uGhostA, uDim, uFog, uSheen, uScan, uIA;
+uniform float uTime, uGhostA, uDim, uFog, uSheen, uScan, uIA, uEnter, uHand;
 uniform vec3 uFogCol;
 // 人影放在畫作玻璃內偏右（玻璃區 u .3772–.6243, v .3138–.6094）
 const vec2 G0 = vec2(.515, .318), GS = vec2(.093, .288);
+// 人影圖集：左 400px 是人影，右上 256×256 是玻璃手印（圖集 656×700）
+const float AW = 400. / 656.;
+// 手印貼在玻璃左下
+const vec2 H0 = vec2(.405, .47), HS = vec2(.06, .1075);
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -82,8 +87,33 @@ void main() {
   vec2 g = (q - G0) / GS;
   g.x += sin(g.y * 18. + uTime * 2.) * .012 * uGhostA;
   if (uGhostA > 0. && g.x > 0. && g.x < 1. && g.y > 0. && g.y < 1.) {
-    vec4 gc = texture2D(uGhost, g);
+    vec4 gc = texture2D(uGhost, vec2(g.x * AW, g.y));
     col += gc.rgb * gc.a * glass * uGhostA * .42;
+  }
+
+  // 人影離開後，玻璃上留下一枚霧氣手印
+  vec2 hp = (q - H0) / HS;
+  if (uHand > 0. && hp.x > 0. && hp.x < 1. && hp.y > 0. && hp.y < 1.) {
+    vec4 hc = texture2D(uGhost, vec2(AW + hp.x * (1. - AW), hp.y * 256. / 700.));
+    col = mix(col, col + vec3(.5, .56, .6) * .45, hc.a * glass * uHand);
+  }
+
+  // 強光附近的鏡頭髒污
+  col += vec3(1., .85, .65) * texture2D(uDirt, q).r * light * .22 * flick;
+
+  // 底片顆粒與偶爾閃過的刮痕
+  vec2 gp = vUv * uRes / 512. + vec2(hash(vec2(floor(uTime * 18.))), hash(vec2(floor(uTime * 18.) + 7.)));
+  col += (texture2D(uPack, gp).g - .5) * .07;
+  float gate = step(.72, noise(vec2(uTime * 1.3, 9.)));
+  float sc = texture2D(uScratch, vec2(vUv.x * .6 + floor(uTime * 10.) * .37, vUv.y * .25 + uTime * 3.)).r;
+  col += sc * .045 * gate;
+
+  // 進場：畫面從墨暈裡暈開（約 1.4 秒）
+  if (uEnter < 1.6) {
+    float m = texture2D(uPack, clamp((vUv - .5) * vec2(.9, .9 * uRes.y / uRes.x * 1.6) + .5, 0., 1.)).r;
+    float th = 1. - uEnter / 1.2;
+    float vis = smoothstep(th, th + .12, m + .02);
+    col = mix(vec3(.025, .018, .015), col, vis);
   }
 
   gl_FragColor = vec4(col, 1.);
@@ -118,15 +148,15 @@ void main() {
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = (n) => gl.getUniformLocation(prog, n);
-  const u = {}; ["uRes", "uMouse", "uTime", "uGhostA", "uDim", "uFog", "uSheen", "uScan", "uIA", "uFogCol"].forEach((n) => (u[n] = U(n)));
-  const SLOTS = ["uImg", "uDepth", "uScreen", "uLight", "uGhost"];
+  const u = {}; ["uRes", "uMouse", "uTime", "uGhostA", "uDim", "uFog", "uSheen", "uScan", "uIA", "uFogCol", "uEnter", "uHand"].forEach((n) => (u[n] = U(n)));
+  const SLOTS = ["uImg", "uDepth", "uScreen", "uLight", "uGhost", "uPack", "uScratch", "uDirt"];
   SLOTS.forEach((n, i) => gl.uniform1i(U(n), i));
 
-  function tex(src) {
+  function tex(src, repeat) {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-    for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+    for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE]])
       gl.texParameteri(gl.TEXTURE_2D, p, v);
     return t;
   }
@@ -145,13 +175,29 @@ void main() {
       load("../" + img0), load(`${BASE}scene_${c.key}_depth.png`),
       c.screen !== undefined || c.scan || c.sheen ? load(BASE + (c.screen || `scene_${c.key}_screen_mask.png`)).catch(() => blank) : blank,
       load(`${BASE}scene_${c.key}_light_mask.png`),
-      c.ghost ? load(GHOST) : blank,
-    ]).then((ims) => { cache[id] = { ia: ims[0].width / ims[0].height, t: ims.map(tex) }; })
+      c.ghost ? Promise.all([load(GHOST), load(TEX + "ghost_handprint.png")]).then(([g, hd]) => {
+        const a = document.createElement("canvas"); a.width = 656; a.height = 700;
+        const x = a.getContext("2d"); x.drawImage(g, 0, 0, 400, 700); x.drawImage(hd, 400, 0, 256, 256); return a;
+      }) : blank,
+    ]).then((ims) => { cache[id] = { ia: ims[0].width / ims[0].height, t: ims.map((im) => tex(im)) }; })
       .catch(() => { cache[id] = null; });
     return undefined;
   }
-  img.after(cv);
-  requestAnimationFrame(frame);
+  // 共用貼圖（5–7 號）：R=墨暈、G=底片顆粒、B=雲霧 合成一張 512×512；刮痕；鏡頭髒污
+  Promise.all(["ink_bleed.png", "film_grain.png", "noise_cloud.png", "film_scratches.png", "lens_dirt.png"].map((f) => load(TEX + f))).then(([ink, grain, cloud, scratch, dirt]) => {
+    const chan = (im, tile) => { const c = document.createElement("canvas"); c.width = c.height = 512; const x = c.getContext("2d");
+      if (tile) for (let i = 0; i < 512; i += im.width) for (let j = 0; j < 512; j += im.height) x.drawImage(im, i, j); else x.drawImage(im, 0, 0, 512, 512);
+      return x.getImageData(0, 0, 512, 512).data; };
+    const r = chan(ink), g = chan(grain, true), b = chan(cloud, true);
+    const pack = document.createElement("canvas"); pack.width = pack.height = 512;
+    const px = pack.getContext("2d"), out = px.createImageData(512, 512);
+    for (let i = 0; i < out.data.length; i += 4) { out.data[i] = r[i]; out.data[i + 1] = g[i]; out.data[i + 2] = b[i]; out.data[i + 3] = 255; }
+    px.putImageData(out, 0, 0);
+    shared = [tex(pack, true), tex(scratch, true), tex(dirt)];
+    img.after(cv);
+    requestAnimationFrame(frame);
+  }).catch((e) => console.warn("[fx] 共用貼圖載入失敗，維持 2D", e));
+  let shared = null;
 
   // 滑鼠／手指位置（-1..1），平滑追隨；沒有輸入時緩慢漂移
   const target = { x: 0, y: 0 }, cur = { x: 0, y: 0 };
@@ -169,12 +215,19 @@ void main() {
     return c < 2.5 ? c / 2.5 : c < 5.5 ? 1 : 1 - (c - 5.5) / 2.5;
   };
 
+  // 人影淡出後留下手印，停留一陣再消失
+  const handAt = (t) => {
+    if (t < START) return 0;
+    const c = (t - START) % CYCLE;
+    return c < 7.5 ? 0 : c < 9.5 ? (c - 7.5) / 2 : c < 14 ? 1 : c < 16 ? 1 - (c - 14) / 2 : 0;
+  };
   const FORCE_GHOST = new URLSearchParams(location.search).has("ghost"); // 展示／除錯用：?ghost 讓人影常駐
   let enteredAt = null, lastScene = null;
   function frame(ms) {
     requestAnimationFrame(frame);
     const id = window.__v2?.state?.scene;
-    const st = id ? sceneTex(id) : null;
+    const titleUp = !document.getElementById("title-screen")?.classList.contains("hidden");
+    const st = id && !titleUp ? sceneTex(id) : null;
     const on = !!st;
     document.body.classList.toggle("fx-on", on);
     cv.style.display = on ? "block" : "none";
@@ -185,7 +238,7 @@ void main() {
     const dpr = Math.min(devicePixelRatio || 1, 1.5);
     const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
-    st.t.forEach((tx, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tx); });
+    st.t.concat(shared).forEach((tx, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tx); });
     cur.x += (target.x + Math.sin(t * .31) * .25 - cur.x) * .06;
     cur.y += (target.y + Math.cos(t * .23) * .15 - cur.y) * .06;
     const ga = c.ghost ? (FORCE_GHOST ? 1 : ghostAt(t - enteredAt)) : 0;
@@ -199,6 +252,28 @@ void main() {
     gl.uniform1f(u.uSheen, c.sheen || 0);
     gl.uniform1f(u.uScan, c.scan || 0);
     gl.uniform1f(u.uIA, st.ia);
+    gl.uniform1f(u.uEnter, t - enteredAt);
+    gl.uniform1f(u.uHand, c.ghost ? (FORCE_GHOST ? 1 : handAt(t - enteredAt)) : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
+})();
+
+// 標題畫面三層視差（不需要 WebGL）
+(() => {
+  const ts = document.getElementById("title-screen");
+  if (!ts) return;
+  const P = "../assets/v2/fx/story/";
+  const layers = [["bg", 8], ["mid", 20], ["fg", 38]];
+  const probe = new Image();
+  probe.onload = () => {
+    const box = document.createElement("div"); box.className = "title-layers";
+    layers.forEach(([n]) => { const d = document.createElement("div"); d.className = `title-layer ${n}`; d.style.backgroundImage = `url("${P}title_${n}.png")`; box.appendChild(d); });
+    ts.prepend(box); ts.classList.add("layered");
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    ts.addEventListener("pointermove", (e) => {
+      const x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5;
+      box.querySelectorAll(".title-layer").forEach((el, i) => { const d = layers[i][1]; el.style.transform = `translate(${-x * d * 2}px, ${-y * d}px)`; });
+    });
+  };
+  probe.src = P + "title_bg.png";
 })();

@@ -378,3 +378,27 @@ body.fx-on #scene-img { visibility: hidden; }
 /* 視窗比例不是 16:9 時，黑邊改為模糊的場景延伸；舞台邊緣柔化接上 */
 .stage-bg { position: absolute; inset: -60px; background: center / cover no-repeat #000; filter: blur(28px) brightness(.38) saturate(.7); transition: background-image .4s; pointer-events: none; }
 .stage { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5%, #000 97.5%, transparent), linear-gradient(to bottom, transparent, #000 2%, #000 98%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent, #000 2.5%, #000 97.5%, transparent), linear-gradient(to bottom, transparent, #000 2%, #000 98%, transparent); mask-composite: intersect; background: transparent; }
+
+/* 異議！：紅色毛筆刷底＋震波 */
+.objection { width: min(92vw, 1000px); aspect-ratio: 3 / 1; display: flex; align-items: center; justify-content: center; background: url("../assets/v2/fx/story/objection_brush.png") center / contain no-repeat; -webkit-text-stroke: 3px #2a0406; text-shadow: 0 4px 0 #2a0406, 0 0 24px rgba(0, 0, 0, .6); }
+.objection span { margin-top: -2%; }
+.objection-ring { position: fixed; left: 50%; top: 40%; z-index: 29; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 6px solid rgba(255, 90, 90, .8); pointer-events: none; animation: obj-ring .9s ease-out forwards; }
+@keyframes obj-ring { to { transform: scale(40); opacity: 0; border-width: 1px; } }
+
+/* 監視器回放 */
+.cctv { text-align: center; }
+.cctv-screen { position: relative; width: min(84vw, 760px); aspect-ratio: 16 / 9; margin: 10px auto; background: url("../assets/v2/fx/story/cctv_frames.png") 0 0 / 400% 100% no-repeat #000; box-shadow: 0 0 0 3px #1b1b1b, 0 0 0 5px #3a3a3a, 0 10px 30px rgba(0, 0, 0, .8); filter: contrast(1.1); overflow: hidden; }
+.cctv-screen::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .04) 0 1px, transparent 1px 3px); animation: cctv-roll 4s linear infinite; pointer-events: none; }
+@keyframes cctv-roll { to { background-position: 0 60px; } }
+.cctv-rec { position: absolute; left: 5%; top: 6%; color: #ff4a4a; font: 600 clamp(11px, 1.6vw, 15px) monospace; letter-spacing: .1em; animation: blink 1s steps(2) infinite; }
+.cctv-time { position: absolute; right: 5%; bottom: 6%; padding: 1px 6px; color: #e8f2e8; background: #0c0c0c; font: 600 clamp(11px, 1.6vw, 16px) monospace; letter-spacing: .08em; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* 標題畫面：三層視差 */
+.title-layers { position: absolute; inset: 0; overflow: hidden; }
+.title-layer { position: absolute; inset: -4%; background: center / cover no-repeat; transition: transform .25s ease-out; }
+.title-layer.mid { animation: lamp 6s infinite; }
+.title-layer.fg { animation: fog-drift 18s ease-in-out infinite alternate; }
+@keyframes lamp { 0%, 100% { filter: brightness(1); } 46% { filter: brightness(1); } 47% { filter: brightness(.55); } 49% { filter: brightness(1.05); } 51% { filter: brightness(.7); } 53% { filter: brightness(1); } }
+@keyframes fog-drift { to { background-position: 60% 50%; } }
+.title-screen.layered::before { background: radial-gradient(ellipse at 50% 40%, rgba(5, 2, 2, .25), rgba(5, 2, 2, .7) 75%); }
