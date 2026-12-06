@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "buildCommand": "mkdir -p dist && cp index.html dist/ && cp -r web assets dist/",
+  "buildCommand": "mkdir -p dist && cp index.html dist/ && cp -r web assets v2 dist/",
   "outputDirectory": "dist",
   "headers": [
     {

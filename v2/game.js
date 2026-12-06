@@ -1,0 +1,813 @@
+/* 霧港館的第六個人｜解謎版（v2）
+ * 《紙嫁衣》式道具驅動解謎：全螢幕場景、底部道具欄、選取道具後點物件使用。
+ * 案件真相、證物、證詞、矛盾配對與結局一律讀取原版 window.GAME_DATA，由程式固定判定；
+ * Gemini（/api/ask）只負責自由提問時的證人台詞。
+ */
+(() => {
+  "use strict";
+  const GD = window.GAME_DATA;
+  const SAVE_KEY = "fogharbor_v2_save";
+  const asset = (p) => "../" + p;
+  const $ = (id) => document.getElementById(id);
+  const evidenceById = Object.fromEntries(GD.EVIDENCE.map((e) => [e.id, e]));
+
+  // ---------------- 道具 ----------------
+  const ITEMS = {
+    keyring: { name: "保全的鑰匙串", icon: "🗝️", desc: "掛著三把鑰匙，標籤分別寫著「中控」「策展」「總務」。看起來是巡場時慌忙掉下的。" },
+    flashlight: { name: "手電筒", icon: "🔦", desc: "器材室的工作手電筒，電量還很足。燈頭可以拆下更換燈管。" },
+    pencil: { name: "鉛筆", icon: "✏️", desc: "一支削得很短的 2B 鉛筆。用側鋒輕塗，可以拓出紙上的壓痕。" },
+    dockcard: { name: "裝卸區門禁卡", icon: "💳", desc: "保全中控抽屜裡的感應卡，背面貼著「1F 西側裝卸區」。" },
+    restokey: { name: "R-07 鑰匙牌", icon: "🏷️", desc: "掛在空恆溫箱把手上的鑰匙牌：「修復室 R-07・借調用」。" },
+    uvtube: { name: "紫外線燈管", icon: "🟪", desc: "從修復室畫架上拆下的短燈管，發出幽暗的紫光。單獨拿著照不遠，得裝在什麼東西上。" },
+    uvlight: { name: "紫外線手電筒", icon: "🔮", desc: "把紫外線燈管裝進手電筒，就能貼近照射畫面，看見清漆底下的東西。" },
+  };
+  const RECIPES = [{ a: "flashlight", b: "uvtube", out: "uvlight", text: "把紫外線燈管旋進手電筒的燈頭——一束幽紫的光照了出來。" }];
+
+  // ---------------- 狀態 ----------------
+  const fresh = () => ({
+    scene: "gallery",
+    inventory: [],
+    selected: null,
+    flags: {},
+    evidence: [],
+    scenesSeen: ["gallery"],
+    phase: "explore",
+    clues: [],
+    wrong: 0,
+    aiCalls: 0,
+    chat: { curator: [], guard: [], cleaner: [] },
+    ending: null,
+  });
+  let S = fresh();
+  let soundOn = true;
+
+  const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* 無痕或停用儲存時略過 */ } };
+  const load = () => { try { const raw = localStorage.getItem(SAVE_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } };
+
+  const has = (item) => S.inventory.includes(item);
+  const flag = (f) => Boolean(S.flags[f]);
+  const setFlag = (f) => { S.flags[f] = true; };
+  const hasEv = (id) => S.evidence.includes(id);
+
+  // ---------------- 音效（Web Audio，簡單合成） ----------------
+  let actx = null;
+  function tone(freq, dur = 0.15, type = "sine", vol = 0.08, delay = 0) {
+    if (!soundOn) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const t = actx.currentTime + delay;
+      const o = actx.createOscillator();
+      const g = actx.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) { /* 不支援時靜音 */ }
+  }
+  const sfx = {
+    pick: () => { tone(660, 0.12, "triangle"); tone(990, 0.18, "triangle", 0.06, 0.08); },
+    deny: () => tone(140, 0.25, "sawtooth", 0.05),
+    unlock: () => { tone(392, 0.15, "square", 0.05); tone(523, 0.2, "square", 0.05, 0.1); tone(784, 0.35, "triangle", 0.06, 0.2); },
+    evidence: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, "triangle", 0.06, i * 0.09)); },
+    scare: () => { tone(90, 0.9, "sawtooth", 0.09); tone(93, 0.9, "sawtooth", 0.07); },
+    objection: () => { tone(220, 0.12, "square", 0.08); tone(330, 0.3, "square", 0.08, 0.1); },
+    step: () => tone(200, 0.08, "triangle", 0.04),
+  };
+
+  // ---------------- 場景與熱區 ----------------
+  // x,y,w,h 皆為百分比；show(): 是否顯示；act(): 點擊行為
+  const SCENES = {
+    gallery: {
+      name: "2F B 展廳",
+      image: GD.SCENE_IMAGES?.museum || "assets/scene_museum.jpg",
+      enter: () => { if (!flag("galleryIntro")) { setFlag("galleryIntro"); narrate("閉館後的 B 展廳。畫框裡是被調包的仿作，原畫不知去向。"); } },
+      hotspots: [
+        { id: "painting", x: 35, y: 26, w: 30, h: 38, label: "《海霧港灣》", act: actPainting },
+        { id: "keyring", x: 70, y: 66, w: 10, h: 8, label: "長椅下的反光", show: () => !flag("tookKeyring"),
+          act: () => take("keyring", "tookKeyring", "長椅底下有一串鑰匙。大概是保全 19:05 衝去通報時掉的。") },
+        { id: "reader", x: 85, y: 46, w: 7, h: 14, label: "門禁讀卡機",
+          act: () => narrate("讀卡機沒有被撬開的痕跡。閉館後要進來，只能刷合法的識別證——紀錄會傳到 1F 保全中控區。") },
+        { id: "sensor", x: 60, y: 8, w: 22, h: 10, label: "軌道燈與感應器",
+          act: () => narrate("夜間側光會以斜角打在畫框玻璃上。感應器沒有故障；若有人動過，紀錄只會留在中控台。") },
+        { id: "toSecurity", x: 88, y: 32, w: 10, h: 40, label: "東側拱門 → 樓梯（1F 中控區）", exit: true, act: () => go("security") },
+        { id: "toOffice", x: 0, y: 30, w: 8, h: 45, label: "西側迴廊 → 策展人辦公室", exit: true, act: actOfficeDoor },
+      ],
+    },
+    security: {
+      name: "1F 保全中控區",
+      image: GD.SCENE_IMAGES?.security || "assets/scene_security.jpg",
+      locked: () => !flag("securityOpen"),
+      hotspots: [
+        { id: "terminal", x: 3, y: 50, w: 27, h: 28, label: "門禁監控主機", act: () => (hasEv("E1") ? showEvidence("E1", true) : openKeypad()) },
+        { id: "alarm", x: 66, y: 36, w: 17, h: 24, label: "警報分區控制面板", act: () => (hasEv("E2") ? showEvidence("E2", true) : openAlarm()) },
+        { id: "board", x: 36, y: 27, w: 29, h: 36, label: "巡邏平面圖",
+          act: () => { setFlag("sawPatrol"); narrate("巡邏路線：保全 19:05 才巡到 B 展廳。圖下方標著清潔員王冠宇當班的「B1 器材室」。"); } },
+        { id: "drawer", x: 30, y: 78, w: 13, h: 18, label: "辦公桌抽屜", act: actDrawer },
+        { id: "toDock", x: 0, y: 18, w: 6, h: 45, label: "鐵門 → 西側裝卸區", exit: true, act: actDockDoor },
+        { id: "toB1", x: 44, y: 80, w: 20, h: 18, label: "樓梯 ↓ B1 器材室", exit: true, act: () => go("basement") },
+        { id: "toGallery", x: 88, y: 30, w: 11, h: 45, label: "拱門 → 樓梯（2F 展廳）", exit: true, act: () => go("gallery") },
+      ],
+    },
+    basement: {
+      name: "B1 地下器材室",
+      image: GD.SCENE_IMAGES?.basement || "assets/scene_basement.jpg",
+      hotspots: [
+        { id: "flashlight", x: 58, y: 52, w: 8, h: 6, label: "桌上的手電筒", show: () => !flag("tookFlashlight"),
+          act: () => take("flashlight", "tookFlashlight", "拿起工作桌上的手電筒。") },
+        { id: "pencil", x: 72, y: 60, w: 8, h: 5, label: "桌上的鉛筆", show: () => !flag("tookPencil"),
+          act: () => take("pencil", "tookPencil", "一支削短的鉛筆。也許用得上。") },
+        { id: "logbook", x: 60, y: 55, w: 18, h: 8, label: "清潔勤務簿", act: actLogbook },
+        { id: "cart", x: 6, y: 50, w: 28, h: 40, label: "清潔推車",
+          act: () => narrate("推車上的拖把與噴瓶擺得整整齊齊，和他「在 B1 整理清潔車」的說法相符——但推車證明不了他有沒有短暫離開。") },
+        { id: "toRestoration", x: 88, y: 55, w: 11, h: 35, label: "走廊 → 修復室 R-07", exit: true, act: actRestorationDoor },
+        { id: "toSecurity", x: 31, y: 28, w: 14, h: 32, label: "EXIT ↑ 1F 中控區", exit: true, act: () => go("security") },
+      ],
+    },
+    loading_dock: {
+      name: "1F 西側裝卸區",
+      image: GD.SCENE_IMAGES?.loading_dock || "assets/scene_loading_dock.jpg",
+      locked: () => !flag("dockOpen"),
+      hotspots: [
+        { id: "manifest", x: 20, y: 54, w: 15, h: 10, label: "作業台上的出庫單", act: actManifest },
+        { id: "crate", x: 62, y: 50, w: 23, h: 26, label: "空的恆溫箱", act: actCrate },
+        { id: "shutter", x: 60, y: 22, w: 33, h: 26, label: "鐵捲門",
+          act: () => narrate("地上有平板推車的胎痕，一路通往鐵捲門。恆溫箱外觀都差不多，看不出裡面裝過什麼。") },
+        { id: "toSecurity", x: 0, y: 35, w: 9, h: 50, label: "鐵門 → 保全中控區", exit: true, act: () => go("security") },
+      ],
+    },
+    restoration: {
+      name: "B1 修復室 R-07",
+      image: GD.SCENE_IMAGES?.restoration || "assets/scene_restoration.jpg",
+      locked: () => !flag("restorationOpen"),
+      hotspots: [
+        { id: "uvtube", x: 48, y: 37, w: 18, h: 6, label: "畫架上的紫外線燈管", show: () => !flag("tookUvtube"),
+          act: () => take("uvtube", "tookUvtube", "旋下畫架燈臂上的紫外線短燈管。它太短了，得裝在別的燈具上才能用。") },
+        { id: "easel", x: 37, y: 30, w: 26, h: 30, label: "畫架上的 R-07 仿作",
+          act: () => narrate("畫架上是另一張《海霧港灣》臨摹。修復編號：R-07。少了原作那種說不出的「人氣」。") },
+        { id: "films", x: 82, y: 40, w: 13, h: 20, label: "紫外線底片燈箱",
+          act: () => narrate("兩週前拍的紫外線底片。原作清漆下，似乎藏著一個女人的輪廓。要親眼確認，得拿紫外線去照展廳那幅畫框。") },
+        { id: "bench", x: 0, y: 60, w: 32, h: 30, label: "顏料作業台",
+          act: () => narrate("清漆溶劑與顏料。有人最近在這裡調過和《海霧港灣》一模一樣的灰藍色。") },
+        { id: "toBasement", x: 0, y: 25, w: 8, h: 35, label: "← 回器材室", exit: true, act: () => go("basement") },
+      ],
+    },
+    curator_office: {
+      name: "2F 策展人辦公室",
+      image: GD.SCENE_IMAGES?.curator_office || "assets/scene_curator_office.jpg",
+      locked: () => !flag("officeOpen"),
+      hotspots: [
+        { id: "box", x: 55, y: 60, w: 17, h: 16, label: "黃銅雕花木匣", act: () => (flag("boxOpen") ? showBoxContents() : openDial()) },
+        { id: "catalog", x: 39, y: 70, w: 17, h: 11, label: "拍賣目錄校對稿",
+          act: () => narrate("《海霧港灣》作者欄只印著「沈景川」。頁邊有一行被劃掉的補註：「應補列共同創作者林月琴？——董事會否決」。") },
+        { id: "window", x: 74, y: 15, w: 22, h: 60, label: "窗外的港口",
+          act: () => narrate("窗外霧氣很重。從這裡看得到西側裝卸區的出口。") },
+        { id: "toGallery", x: 0, y: 70, w: 15, h: 28, label: "← 回 B 展廳", exit: true, act: () => go("gallery") },
+      ],
+    },
+  };
+  const SCENE_ORDER = ["gallery", "security", "basement", "loading_dock", "restoration", "curator_office"];
+  const FLOOR = { gallery: "2F", curator_office: "2F", security: "1F", loading_dock: "1F", basement: "B1", restoration: "B1" };
+
+  // ---------------- 熱區行為 ----------------
+  function take(item, f, text) {
+    if (flag(f)) return;
+    setFlag(f); S.inventory.push(item); sfx.pick();
+    narrate(`獲得「${ITEMS[item].name}」。${text}`);
+    render();
+  }
+  function useSelected(item) {
+    // 用掉道具：只在真的派上用場時消耗
+    S.inventory = S.inventory.filter((i) => i !== item);
+    if (S.selected === item) S.selected = null;
+  }
+  function actPainting() {
+    if (hasEv("E5")) return showEvidence("E5", true);
+    if (S.selected === "uvlight") return openUV();
+    if (S.selected === "flashlight") return narrate("一般手電筒只照出玻璃反光。畫框背面的小標籤寫著「R-07」——這是仿作。要看清漆底下，得用紫外線。");
+    if (S.selected) return deny(`「${ITEMS[S.selected].name}」在這裡派不上用場。`);
+    setFlag("sawR07");
+    narrate("畫框裡的畫細節不對——背面標籤寫著修復編號「R-07」。原作被換走了。也許有辦法看看清漆底下藏了什麼。");
+  }
+  function actOfficeDoor() {
+    if (flag("officeOpen")) return go("curator_office");
+    if (!hasEv("E4")) return deny("通往策展人辦公室的門鎖著。現在沒有理由硬闖。");
+    if (S.selected === "keyring") {
+      setFlag("officeOpen"); sfx.unlock();
+      narrate("出庫單上是策展人的簽名。用鑰匙串上標著「策展」的那把，打開了辦公室的門。");
+      return render();
+    }
+    deny(has("keyring") ? "門鎖著。鑰匙串上好像有一把標著「策展」……（選取鑰匙串再點門）" : "門鎖著。");
+  }
+  function actDrawer() {
+    if (!flag("terminalUnlocked")) return deny("抽屜是電子鎖，和門禁主機連動。主機還沒解鎖。");
+    if (flag("tookDockcard")) return narrate("抽屜已經空了。");
+    take("dockcard", "tookDockcard", "主機解鎖後，抽屜的電子鎖「喀」地彈開。");
+  }
+  function actDockDoor() {
+    if (flag("dockOpen")) return go("loading_dock");
+    if (S.selected === "dockcard") {
+      setFlag("dockOpen"); useSelected("dockcard"); sfx.unlock();
+      narrate("刷卡——鐵門的綠燈亮起。");
+      return go("loading_dock");
+    }
+    deny(has("dockcard") ? "門旁有感應器。（選取門禁卡再點門）" : "厚重的鐵門，旁邊是刷卡感應器。");
+  }
+  function actLogbook() {
+    if (!hasEv("E3")) { addEvidence("E3"); setFlag("knowCode"); return; }
+    showEvidence("E3", true);
+  }
+  function actRestorationDoor() {
+    if (flag("restorationOpen")) return go("restoration");
+    if (S.selected === "restokey") {
+      setFlag("restorationOpen"); useSelected("restokey"); sfx.unlock();
+      narrate("鑰匙牌上的編號和門牌一致：R-07。門開了。");
+      return go("restoration");
+    }
+    deny(has("restokey") ? "走廊盡頭是一扇標著「R-07」的門。（選取鑰匙牌再點門）" : "走廊盡頭的門標著「修復室 R-07」，上了鎖。");
+  }
+  function actManifest() {
+    if (hasEv("E4")) return showEvidence("E4", true);
+    if (S.selected === "pencil") return openRubbing();
+    if (S.selected) return deny(`「${ITEMS[S.selected].name}」在這裡派不上用場。`);
+    narrate("18:56 一只恆溫箱出館，簽核人是林書妍。正本的貨物欄和目的地都空白——但紙上好像有寫字留下的壓痕。");
+  }
+  function actCrate() {
+    if (flag("tookRestokey")) return narrate("箱子是空的，內壁有固定畫框用的軟墊。");
+    take("restokey", "tookRestokey", "空恆溫箱的把手上掛著一個鑰匙牌：「修復室 R-07・借調用」。");
+  }
+
+  // ---------------- 移動 ----------------
+  function go(id) {
+    const sc = SCENES[id];
+    if (sc.locked && sc.locked()) {
+      if (id === "security" && S.selected === "keyring") {
+        setFlag("securityOpen"); sfx.unlock();
+        narrate("用鑰匙串上標著「中控」的鑰匙，打開了保全中控區。");
+      } else if (id === "security") {
+        return deny(has("keyring") ? "中控區的門鎖著。（選取鑰匙串再點拱門）" : "樓下的保全中控區上了鎖。得先找到鑰匙。");
+      } else {
+        return deny("這裡還進不去。");
+      }
+    }
+    S.scene = id; S.selected = null;
+    if (!S.scenesSeen.includes(id)) S.scenesSeen.push(id);
+    sfx.step();
+    render();
+    sc.enter && sc.enter();
+  }
+
+  // ---------------- 介面：敘事字條 ----------------
+  let narrTimer = null;
+  function narrate(text, ms = 4200) {
+    const el = $("narration");
+    $("narration-text").textContent = text;
+    el.classList.remove("hidden", "deny");
+    void el.offsetWidth; el.classList.add("show");
+    clearTimeout(narrTimer);
+    narrTimer = setTimeout(() => el.classList.add("hidden"), ms + text.length * 40);
+    save();
+  }
+  function deny(text) { sfx.deny(); narrate(text); $("narration").classList.add("deny"); }
+
+  // ---------------- 介面：場景 ----------------
+  function render() {
+    const sc = SCENES[S.scene];
+    $("scene-img").src = asset(sc.image);
+    $("scene-img").alt = sc.name;
+    $("scene-title").textContent = sc.name;
+    const hs = $("hotspots");
+    hs.innerHTML = "";
+    // 面積小的熱區畫在上層，避免大物件（如勤務簿、畫架）蓋住桌上的小道具
+    const ordered = [...sc.hotspots].sort((p, q) => q.w * q.h - p.w * p.h);
+    for (const h of ordered) {
+      if (h.show && !h.show()) continue;
+      const b = document.createElement("button");
+      b.className = "hotspot" + (h.exit ? " exit" : "");
+      b.style.left = h.x + "%"; b.style.top = h.y + "%"; b.style.width = h.w + "%"; b.style.height = h.h + "%";
+      b.setAttribute("aria-label", h.label);
+      b.dataset.label = h.label;
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); h.act(); save(); });
+      hs.appendChild(b);
+    }
+    renderInventory();
+    $("file-count").textContent = `${S.evidence.length}/${GD.EVIDENCE.length}`;
+    $("btn-court").classList.toggle("hidden", !(S.evidence.length === GD.EVIDENCE.length));
+    save();
+  }
+  function renderInventory() {
+    const slots = $("slots");
+    slots.innerHTML = "";
+    const total = Math.max(6, S.inventory.length);
+    for (let i = 0; i < total; i++) {
+      const id = S.inventory[i];
+      const b = document.createElement("button");
+      b.className = "slot" + (id && S.selected === id ? " selected" : "") + (id ? "" : " empty");
+      if (id) {
+        // 若 assets/v2/item_<id>.png 存在就顯示美術圖，否則退回 emoji
+        b.innerHTML = `<img class="slot-img" src="${asset(`assets/v2/item_${id}.png`)}" alt="" onerror="this.remove()"/><span class="slot-icon">${ITEMS[id].icon}</span>`;
+        b.setAttribute("aria-label", ITEMS[id].name);
+        b.addEventListener("click", () => onSlot(id));
+      } else { b.disabled = true; }
+      slots.appendChild(b);
+    }
+    const lbl = $("item-label");
+    if (S.selected) { $("item-label-text").textContent = ITEMS[S.selected].name; lbl.classList.remove("hidden"); }
+    else lbl.classList.add("hidden");
+  }
+  function onSlot(id) {
+    if (S.selected && S.selected !== id) {
+      const r = RECIPES.find((x) => (x.a === S.selected && x.b === id) || (x.b === S.selected && x.a === id));
+      if (r) {
+        S.inventory = S.inventory.filter((i) => i !== r.a && i !== r.b);
+        S.inventory.push(r.out); S.selected = r.out; sfx.unlock();
+        narrate(`組合成「${ITEMS[r.out].name}」！${r.text}`);
+        return render();
+      }
+      S.selected = id; sfx.step(); return renderInventory();
+    }
+    if (S.selected === id) return inspectItem(id); // 再點一次：檢視道具
+    S.selected = id; sfx.step(); renderInventory();
+    narrate(`選取「${ITEMS[id].name}」。點畫面中的物件使用，再點一次道具可檢視，點另一個道具可嘗試組合。`, 2500);
+  }
+
+  // ---------------- 覆蓋層 ----------------
+  function openOverlay(html, cls = "") {
+    $("overlay-box").className = "overlay-box " + cls;
+    $("overlay-box").innerHTML = html;
+    $("overlay").classList.remove("hidden");
+  }
+  function closeOverlay() { $("overlay").classList.add("hidden"); $("overlay-box").innerHTML = ""; render(); }
+  const closeBtn = (label = "返回") => `<button class="ghost-btn close-ov" data-close>${label}</button>`;
+  $("overlay").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeOverlay(); });
+
+  function inspectItem(id) {
+    const it = ITEMS[id];
+    openOverlay(`<div class="inspect"><img class="inspect-img" src="${asset(`assets/v2/item_${id}.png`)}" alt="" onerror="this.remove()"/><div class="inspect-icon">${it.icon}</div><h2 class="red-title">${it.name}</h2><p>${it.desc}</p>${closeBtn()}</div>`, "small");
+  }
+
+  function addEvidence(id) {
+    if (hasEv(id)) return;
+    S.evidence.push(id); sfx.evidence();
+    showEvidence(id, false);
+    if (S.evidence.length === GD.EVIDENCE.length) setTimeout(() => narrate("五項證物都收進卷宗了。點左上角「開庭」，為王冠宇辯護。", 6000), 400);
+  }
+  function showEvidence(id, again) {
+    const e = evidenceById[id];
+    openOverlay(`
+      <div class="evidence-card">
+        <p class="kicker">${again ? "卷宗" : "獲得證物"}・${e.id}</p>
+        <h2 class="red-title">${e.title}</h2>
+        <img src="${asset(e.image)}" alt="${e.title}" />
+        <p class="time">${e.time_hint}</p>
+        <p>${e.detail}</p>
+        ${closeBtn(again ? "返回" : "收進卷宗")}
+      </div>`);
+    render();
+  }
+
+  // ---------------- 機關 1：門禁主機密碼鎖 ----------------
+  function openKeypad() {
+    let code = "";
+    const hint = flag("knowCode") ? "勤務簿頁角寫著怪談出現的時間……" : "四位數時間碼。也許有人把某個時間寫在哪裡。";
+    openOverlay(`
+      <div class="puzzle keypad">
+        <p class="kicker">門禁監控主機・已上鎖</p>
+        <h2 class="red-title">輸入四位數時間碼</h2>
+        <div class="kp-screen" id="kp-screen">_ _ _ _</div>
+        <div class="kp-grid">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "清除", 0, "確認"].map((k) => `<button class="kp-key" data-k="${k}">${k}</button>`).join("")}</div>
+        <p class="hint-line">${hint}</p>
+        ${closeBtn()}
+      </div>`, "small");
+    const screen = $("kp-screen");
+    const show = () => { screen.textContent = (code + "____").slice(0, 4).split("").join(" "); screen.classList.remove("err"); };
+    $("overlay-box").querySelectorAll(".kp-key").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.k;
+      tone(500 + Number(k || 0) * 20, 0.06, "square", 0.04);
+      if (k === "清除") code = "";
+      else if (k === "確認") {
+        if (code === "1842") {
+          setFlag("terminalUnlocked"); sfx.unlock();
+          screen.textContent = "ACCESS GRANTED"; screen.classList.add("ok");
+          setTimeout(() => { addEvidence("E1"); narrate("主機解鎖了。辦公桌抽屜傳來一聲電子鎖彈開的聲響。"); }, 700);
+          return;
+        }
+        sfx.deny(); screen.textContent = "密碼錯誤"; screen.classList.add("err"); code = ""; return;
+      } else if (code.length < 4) code += k;
+      show();
+    }));
+  }
+
+  // ---------------- 機關 2：警報分區開關 ----------------
+  function openAlarm() {
+    const zones = [{ id: "A", name: "1F 西側裝卸區" }, { id: "B", name: "2F B 展廳" }, { id: "C", name: "B1 地下器材室" }];
+    const on = new Set();
+    openOverlay(`
+      <div class="puzzle alarm">
+        <p class="kicker">警報控制面板・分區診斷</p>
+        <h2 class="red-title">只開啟案發區域，再按掃描</h2>
+        <div class="zones">${zones.map((z) => `<button class="zone" data-z="${z.id}"><span class="led"></span>${z.name}</button>`).join("")}</div>
+        <button class="red-btn" id="scan">掃描紀錄</button>
+        <div id="alarm-log" class="alarm-log"></div>
+        ${closeBtn()}
+      </div>`, "small");
+    const box = $("overlay-box");
+    box.querySelectorAll(".zone").forEach((b) => b.addEventListener("click", () => {
+      const z = b.dataset.z; on.has(z) ? on.delete(z) : on.add(z);
+      b.classList.toggle("on", on.has(z)); tone(300, 0.05, "square", 0.04);
+    }));
+    $("scan").addEventListener("click", () => {
+      const log = $("alarm-log");
+      if (on.size === 1 && on.has("B")) {
+        log.innerHTML = `
+          <div class="log-row">18:30　B 展廳感應器　NORMAL</div>
+          <div class="log-row suspect" id="bypass-row">18:41–18:54　B 展廳感應器　<b>BYPASS（旁路）</b>　操作帳號：策展人管理帳號</div>
+          <div class="log-row">18:54　B 展廳感應器　NORMAL</div>
+          <p class="hint-line">點選可疑的紀錄。</p>`;
+        $("bypass-row").addEventListener("click", () => addEvidence("E2"));
+      } else {
+        sfx.deny();
+        log.innerHTML = `<p class="hint-line err">${on.size === 0 ? "沒有開啟任何分區。" : "訊號混雜，只開啟案發的那一區試試。"}</p>`;
+      }
+    });
+  }
+
+  // ---------------- 機關 3：鉛筆拓印複寫壓痕 ----------------
+  function openRubbing() {
+    openOverlay(`
+      <div class="puzzle rubbing">
+        <p class="kicker">出庫單・正本</p>
+        <h2 class="red-title">用鉛筆輕塗目的地欄</h2>
+        <canvas id="rub" width="640" height="360"></canvas>
+        <p class="hint-line" id="rub-hint">按住拖曳，在空白的「目的地」欄來回塗抹。</p>
+        ${closeBtn()}
+      </div>`);
+    const cv = $("rub"); const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    const strokes = document.createElement("canvas"); strokes.width = W; strokes.height = H;
+    const sctx = strokes.getContext("2d");
+    const text = document.createElement("canvas"); text.width = W; text.height = H;
+    const tctx = text.getContext("2d");
+    tctx.fillStyle = "#fff"; tctx.font = "bold 46px 'Noto Serif TC', serif"; tctx.textBaseline = "middle";
+    tctx.fillText("林月琴舊畫室", 190, 214);
+    const field = { x: 170, y: 175, w: 420, h: 80 };
+    function paper() {
+      ctx.fillStyle = "#e9e2cf"; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#5a4a3a"; ctx.font = "20px serif";
+      ctx.fillText("市立霧港美術館　出庫單（正本）", 30, 40);
+      ctx.fillText("時間：18:56　　品項：器材退庫（恆溫運輸箱）", 30, 90);
+      ctx.fillText("申請／簽核：林書妍", 30, 130);
+      ctx.fillText("目的地：", 60, 222);
+      ctx.strokeStyle = "#8a7a66"; ctx.strokeRect(field.x, field.y, field.w, field.h);
+      ctx.fillText("貨物欄：（空白）", 30, 300);
+    }
+    let done = false;
+    function draw() {
+      paper();
+      ctx.drawImage(strokes, 0, 0);
+      const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H;
+      const x = tmp.getContext("2d"); x.drawImage(text, 0, 0);
+      x.globalCompositeOperation = "destination-in"; x.drawImage(strokes, 0, 0);
+      ctx.globalAlpha = 0.95; ctx.drawImage(tmp, 0, 0); ctx.globalAlpha = 1;
+    }
+    function coverage() {
+      const d = sctx.getImageData(field.x, field.y, field.w, field.h).data;
+      let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 40) n++;
+      return n / (d.length / 16);
+    }
+    let down = false;
+    const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+    function rub(e) {
+      if (!down || done) return;
+      const [px, py] = pos(e);
+      sctx.fillStyle = "rgba(70,70,75,0.35)";
+      for (let i = 0; i < 6; i++) { sctx.beginPath(); sctx.arc(px + (Math.random() - 0.5) * 16, py + (Math.random() - 0.5) * 16, 9, 0, Math.PI * 2); sctx.fill(); }
+      draw();
+      if (coverage() > 0.55) {
+        done = true; $("rub-hint").textContent = "壓痕浮現了：目的地「林月琴舊畫室」。";
+        setTimeout(() => addEvidence("E4"), 900);
+      }
+    }
+    cv.addEventListener("pointerdown", (e) => { down = true; cv.setPointerCapture(e.pointerId); rub(e); });
+    cv.addEventListener("pointermove", rub);
+    cv.addEventListener("pointerup", () => { down = false; });
+    draw();
+  }
+
+  // ---------------- 機關 4：紫外線照畫 ----------------
+  function openUV() {
+    openOverlay(`
+      <div class="puzzle uv">
+        <p class="kicker">《海霧港灣》・紫外線檢視</p>
+        <h2 class="red-title">移動紫光，找出清漆下的兩處痕跡</h2>
+        <canvas id="uv" width="800" height="450"></canvas>
+        <p class="hint-line" id="uv-hint">已發現 0 / 2</p>
+        ${closeBtn()}
+      </div>`, "wide");
+    const cv = $("uv"); const ctx = cv.getContext("2d"); const W = cv.width, H = cv.height;
+    const img = new Image(); img.src = asset(SCENES.gallery.image);
+    // 只畫出畫框部分：來源圖中畫面約位於 37%–63% × 30%–60%
+    const src = { x: 0.37, y: 0.3, w: 0.26, h: 0.3 };
+    const targets = [
+      { id: "figure", x: 0.42, y: 0.52, r: 0.09, found: false, t: 0 },
+      { id: "sign", x: 0.8, y: 0.84, r: 0.08, found: false, t: 0 },
+    ];
+    let mx = -999, my = -999, last = performance.now(), finished = false;
+    function hidden(c, alpha = 1) {
+      // 女子輪廓：半透明、帶光暈，像是浮在清漆底下
+      c.save(); c.globalAlpha = alpha; c.filter = "blur(3px)"; c.shadowColor = "rgba(190,140,255,0.9)"; c.shadowBlur = 24;
+      c.translate(W * 0.42, H * 0.52); c.fillStyle = "rgba(205,175,255,0.42)";
+      c.beginPath(); c.ellipse(0, -70, 22, 27, 0, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.moveTo(-26, -40); c.quadraticCurveTo(-60, 60, -45, 120); c.lineTo(45, 120); c.quadraticCurveTo(60, 60, 26, -40); c.closePath(); c.fill();
+      c.restore();
+      // 被覆蓋的署名
+      c.save(); c.globalAlpha = alpha; c.shadowColor = "rgba(190,140,255,0.9)"; c.shadowBlur = 12;
+      c.fillStyle = "rgba(225,200,255,0.85)"; c.font = "italic bold 30px serif"; c.fillText("林月琴", W * 0.72, H * 0.86);
+      c.restore();
+    }
+    function frame(now) {
+      const dt = now - last; last = now;
+      if (!img.complete) return requestAnimationFrame(frame);
+      ctx.drawImage(img, img.naturalWidth * src.x, img.naturalHeight * src.y, img.naturalWidth * src.w, img.naturalHeight * src.h, 0, 0, W, H);
+      ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(0, 0, W, H);
+      ctx.save(); ctx.beginPath(); ctx.arc(mx, my, 80, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = "rgba(60,0,120,0.45)"; ctx.fillRect(0, 0, W, H);
+      hidden(ctx);
+      ctx.restore();
+      const g = ctx.createRadialGradient(mx, my, 40, mx, my, 90); g.addColorStop(0, "rgba(150,80,255,0)"); g.addColorStop(1, "rgba(150,80,255,0.25)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(mx, my, 90, 0, Math.PI * 2); ctx.fill();
+      for (const t of targets) {
+        const d = Math.hypot(mx / W - t.x, (my / H - t.y) * (H / W));
+        if (!t.found && d < t.r) { t.t += dt; if (t.t > 600) { t.found = true; sfx.unlock(); if (t.id === "figure") scare(); } }
+      }
+      if (targets.some((t) => t.found)) hidden(ctx, 0.35);
+      const n = targets.filter((t) => t.found).length;
+      const hintEl = $("uv-hint");
+      if (!hintEl) return; // 視窗已關閉
+      hintEl.textContent = `已發現 ${n} / 2` + (n === 1 ? "（還有一處，留意畫面角落）" : "");
+      if (n === 2 && !finished) { finished = true; hintEl.textContent = "清漆下藏著一名女子與署名「林月琴」。"; setTimeout(() => addEvidence("E5"), 1200); }
+      requestAnimationFrame(frame);
+    }
+    const move = (e) => { const r = cv.getBoundingClientRect(); mx = (e.clientX - r.left) * W / r.width; my = (e.clientY - r.top) * H / r.height; };
+    cv.addEventListener("pointermove", move); cv.addEventListener("pointerdown", move);
+    requestAnimationFrame(frame);
+  }
+  function scare() {
+    sfx.scare();
+    const f = $("flash"); f.classList.remove("go"); void f.offsetWidth; f.classList.add("go");
+    document.body.classList.add("shake"); setTimeout(() => document.body.classList.remove("shake"), 500);
+  }
+
+  // ---------------- 機關 5：黃銅三輪密碼匣 ----------------
+  function openDial() {
+    const sets = [["A", "B", "L", "R", "S"], "0123456789".split(""), "0123456789".split("")];
+    const idx = [0, 0, 0];
+    openOverlay(`
+      <div class="puzzle dial">
+        <p class="kicker">黃銅雕花木匣</p>
+        <h2 class="red-title">轉動三個刻度</h2>
+        <div class="dials">${[0, 1, 2].map((i) => `<div class="dial-col"><button data-d="${i},1">▲</button><div class="drum" id="drum${i}">${sets[i][0]}</div><button data-d="${i},-1">▼</button></div>`).join("")}</div>
+        <button class="red-btn" id="dial-try">拉開扣鎖</button>
+        <p class="hint-line" id="dial-hint">${flag("sawR07") ? "這個字母加數字的格式……好像在哪裡看過。" : "一個字母、兩個數字。"}</p>
+        ${closeBtn()}
+      </div>`, "small");
+    const box = $("overlay-box");
+    box.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", () => {
+      const [i, d] = b.dataset.d.split(",").map(Number);
+      idx[i] = (idx[i] + d + sets[i].length) % sets[i].length;
+      $("drum" + i).textContent = sets[i][idx[i]]; tone(800, 0.03, "square", 0.04);
+    }));
+    $("dial-try").addEventListener("click", () => {
+      const code = idx.map((v, i) => sets[i][v]).join("");
+      if (code === "R07") { setFlag("boxOpen"); sfx.unlock(); showBoxContents(); }
+      else { sfx.deny(); $("dial-hint").textContent = "扣鎖紋風不動。"; box.querySelector(".dials").classList.add("shake-x"); setTimeout(() => box.querySelector(".dials")?.classList.remove("shake-x"), 400); }
+    });
+  }
+  function showBoxContents() {
+    const obj = GD.ENV_OBJECTS.find((o) => o.id === "OBJ_BRASS_BOX");
+    openOverlay(`<div class="inspect"><div class="inspect-icon">📜</div><h2 class="red-title">木匣裡的東西</h2><p>${obj.summary}</p>${closeBtn()}</div>`, "small");
+  }
+
+  // ---------------- 卷宗、地圖、提示 ----------------
+  function openFile() {
+    const cells = GD.EVIDENCE.map((e) => hasEv(e.id)
+      ? `<button class="file-cell" data-ev="${e.id}"><img src="${asset(e.image)}" alt=""/><span>${e.id}・${e.title}</span></button>`
+      : `<div class="file-cell locked"><span>${e.id}・？？？</span></div>`).join("");
+    const tl = GD.CASE_TIMELINE.map((n) => (n.evidence === null || hasEv(n.evidence))
+      ? `<li><b>${n.time}</b>　${n.event}<br/><small>${n.detail}</small></li>`
+      : `<li class="locked"><b>？？：？？</b>　尚未查證</li>`).join("");
+    openOverlay(`<div class="file"><h2 class="red-title">卷宗</h2><div class="file-grid">${cells}</div><h3>當晚時間軸</h3><ul class="timeline">${tl}</ul>${closeBtn()}</div>`, "wide");
+    $("overlay-box").querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => showEvidence(b.dataset.ev, true)));
+  }
+  function openMap() {
+    const rows = ["2F", "1F", "B1"].map((fl) => {
+      const cells = SCENE_ORDER.filter((id) => FLOOR[id] === fl).map((id) => {
+        const seen = S.scenesSeen.includes(id);
+        return seen ? `<button class="map-cell ${S.scene === id ? "here" : ""}" data-go="${id}">${SCENES[id].name}</button>` : `<div class="map-cell locked">？？？</div>`;
+      }).join("");
+      return `<div class="map-floor"><span class="floor">${fl}</span>${cells}</div>`;
+    }).join("");
+    openOverlay(`<div class="map"><h2 class="red-title">館內地圖</h2>${rows}<p class="hint-line">只能前往已經去過的地方。</p>${closeBtn()}</div>`, "small");
+    $("overlay-box").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { closeOverlay(); go(b.dataset.go); }));
+  }
+  function nextObjective() {
+    if (!flag("tookKeyring")) return "B 展廳的長椅附近好像有東西在反光。";
+    if (!flag("securityOpen")) return "樓下保全中控區鎖著。試試選取鑰匙串，再點東側拱門。";
+    if (!hasEv("E2")) return "中控區的警報面板：只打開案發區域的分區再掃描。";
+    if (!hasEv("E3")) return "去 B1 器材室看看清潔員的勤務簿。";
+    if (!hasEv("E1")) return "門禁主機的密碼是四位數時間碼——勤務簿裡寫過一個時間。";
+    if (!flag("tookDockcard")) return "主機解鎖後，中控區的抽屜好像打開了。";
+    if (!flag("dockOpen")) return "用門禁卡打開中控區左側通往裝卸區的鐵門。";
+    if (!hasEv("E4")) return has("pencil") || flag("tookPencil") ? "出庫單上有壓痕。選取鉛筆再點出庫單。" : "B1 器材室桌上有支鉛筆，可以拓出紙上的壓痕。";
+    if (!flag("tookRestokey")) return "裝卸區的空恆溫箱上掛著什麼？";
+    if (!flag("restorationOpen")) return "B1 走廊盡頭是修復室 R-07。";
+    if (!flag("tookUvtube")) return "修復室畫架上有一根紫外線燈管。";
+    if (!has("uvlight") && !hasEv("E5")) return "燈管太短了——試著把它和手電筒組合（選一個道具，再點另一個）。";
+    if (!hasEv("E5")) return "帶著紫外線手電筒回 B 展廳，照照那幅畫。";
+    if (!flag("officeOpen")) return "出庫單上的簽名……鑰匙串上有一把標著「策展」。去 B 展廳西側迴廊。";
+    if (!flag("boxOpen")) return "辦公桌上的黃銅木匣：一個字母、兩個數字。";
+    return "證物齊了。點左上角「開庭」。";
+  }
+
+  // ---------------- 法庭（視覺小說式） ----------------
+  function court(tab = "ask", witnessId = "cleaner") {
+    S.phase = "court"; save();
+    const tabs = [["ask", "詢問證人"], ["challenge", "對質"], ["verdict", "結案"]]
+      .map(([k, l]) => `<button class="court-tab ${tab === k ? "on" : ""}" data-tab="${k}">${l}${k === "challenge" ? ` ${S.clues.length}/${GD.REQUIRED_CLUES.length}` : ""}</button>`).join("");
+    let body = "";
+    if (tab === "ask") body = courtAsk(witnessId);
+    if (tab === "challenge") body = courtChallenge();
+    if (tab === "verdict") body = courtVerdict();
+    openOverlay(`<div class="court" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')"><div class="court-inner"><div class="court-tabs">${tabs}<button class="ghost-btn" data-close>回到現場</button></div>${body}</div></div>`, "full");
+    const box = $("overlay-box");
+    box.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => court(b.dataset.tab, witnessId)));
+    if (tab === "ask") bindAsk(witnessId);
+    if (tab === "challenge") bindChallenge();
+    if (tab === "verdict") bindVerdict();
+  }
+  function courtAsk(wid) {
+    const w = GD.WITNESSES[wid];
+    const portraits = Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="portrait ${id === wid ? "on" : ""}" data-w="${id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("");
+    const log = S.chat[wid].map((m) => `<p class="${m.role}">${m.role === "user" ? "你" : w.name}：${escapeHtml(m.text)}</p>`).join("") || `<p class="assistant">${w.name}：「${w.statement}」</p>`;
+    const quick = w.sample_questions.filter(([, req]) => !req || hasEv(req)).map(([q]) => `<button class="quick" data-q="${escapeHtml(q)}">${q}</button>`).join("");
+    return `<div class="portraits">${portraits}</div>
+      <div class="vn-box"><img class="vn-face" src="${asset(w.image)}" alt=""/><div class="vn-text"><p class="vn-name">${w.name}・${w.role}</p><div class="vn-log" id="vn-log">${log}</div></div></div>
+      <div class="quicks">${quick}</div>
+      <form class="ask-form" id="ask-form"><input id="ask-input" maxlength="120" placeholder="向${w.name}提問……" autocomplete="off"/><button class="red-btn">提問</button></form>`;
+  }
+  function bindAsk(wid) {
+    const box = $("overlay-box");
+    box.querySelectorAll("[data-w]").forEach((b) => b.addEventListener("click", () => court("ask", b.dataset.w)));
+    box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => ask(wid, b.dataset.q)));
+    $("ask-form").addEventListener("submit", (e) => { e.preventDefault(); const q = $("ask-input").value.trim(); if (q) ask(wid, q); });
+    const lg = $("vn-log"); lg.scrollTop = lg.scrollHeight;
+  }
+  async function ask(wid, q) {
+    S.chat[wid].push({ role: "user", text: q });
+    court("ask", wid);
+    let reply = null;
+    if (S.aiCalls < GD.MAX_AI_CALLS_PER_SESSION) {
+      try {
+        const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ witnessId: wid, question: q, sessionCallCount: S.aiCalls, history: S.chat[wid].slice(-6, -1) }) });
+        const j = await r.json();
+        if (j.attempted) S.aiCalls++;
+        reply = j.reply;
+      } catch (e) { reply = null; }
+    }
+    S.chat[wid].push({ role: "assistant", text: reply || fallbackReply(wid, q) });
+    court("ask", wid);
+  }
+  function fallbackReply(wid, q) {
+    const ql = q.toLowerCase();
+    const pools = GD.FALLBACK_REPLIES[wid];
+    let best = 0, cand = null;
+    for (const t of pools.topics) {
+      const hits = t.keywords.filter((k) => ql.includes(k.toLowerCase())).length;
+      if (hits > best) { best = hits; cand = t.replies; }
+    }
+    if (!cand) cand = GD.CASE_KEYWORDS.some((k) => ql.includes(k.toLowerCase())) ? pools.default : pools.irrelevant;
+    const last = [...S.chat[wid]].reverse().find((m) => m.role === "assistant")?.text;
+    const freshPool = cand.filter((x) => x !== last);
+    const pool = freshPool.length ? freshPool : cand;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  let pick = { stmt: null };
+  function courtChallenge() {
+    const stmts = Object.entries(GD.STATEMENTS).map(([id, s]) => `<button class="stmt ${pick.stmt === id ? "on" : ""}" data-s="${id}"><b>${s.witness_name}</b>「${s.text}」</button>`).join("");
+    const evs = GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) => `<button class="ev-pick" data-e="${e.id}" ${pick.stmt ? "" : "disabled"}><img src="${asset(e.image)}" alt=""/><span>${e.id} ${e.title}</span></button>`).join("");
+    const found = S.clues.map((c) => {
+      const entry = Object.values(GD.CORRECT_CHALLENGES).find((x) => x.clue_id === c);
+      return `<li>${entry.summary}</li>`;
+    }).join("");
+    return `<p class="court-guide">先選一段證詞，再出示能推翻它的證物。（找出 ${GD.REQUIRED_CLUES.length} 組矛盾）</p>
+      <div class="stmts">${stmts}</div><div class="ev-row">${evs}</div>
+      <div id="court-msg" class="court-msg"></div>
+      ${found ? `<ul class="found">${found}</ul>` : ""}`;
+  }
+  function bindChallenge() {
+    const box = $("overlay-box");
+    box.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => { pick.stmt = b.dataset.s; court("challenge"); }));
+    box.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", () => {
+      const key = `${pick.stmt}|${b.dataset.e}`;
+      const hit = GD.CORRECT_CHALLENGES[key];
+      if (hit && !S.clues.includes(hit.clue_id)) {
+        S.clues.push(hit.clue_id); pick.stmt = null; sfx.objection(); objection();
+        setTimeout(() => { court("challenge"); $("court-msg").innerHTML = `<p class="ok">${hit.fallback_reaction}</p>`; }, 900);
+      } else if (hit) {
+        $("court-msg").innerHTML = `<p>這組矛盾已經指出過了。</p>`;
+      } else {
+        S.wrong++; sfx.deny();
+        $("court-msg").innerHTML = `<p class="err">「異議駁回。」${courtHint()}</p>`;
+      }
+      save();
+    }));
+  }
+  function courtHint() {
+    const lv = Math.min(S.wrong, GD.MAX_COURT_HINT_LEVEL);
+    const remaining = Object.entries(GD.CORRECT_CHALLENGES).filter(([, v]) => !S.clues.includes(v.clue_id));
+    if (!remaining.length) return "";
+    const [key] = remaining[0]; const [stmt, ev] = key.split("|");
+    if (lv <= 1) return "提示：找一句和「紀錄上的時間」互相衝突的證詞。";
+    if (lv === 2) return `提示：注意${GD.STATEMENTS[stmt].witness_name}的說法。`;
+    return `提示：${GD.STATEMENTS[stmt].witness_name}的證詞，可以用 ${ev} 推翻。`;
+  }
+  function objection() {
+    const o = document.createElement("div"); o.className = "objection"; o.textContent = "異議！";
+    document.body.appendChild(o); setTimeout(() => o.remove(), 1100);
+  }
+  let verdictPick = { suspect: null, reason: null };
+  function courtVerdict() {
+    if (S.ending) return endingHtml();
+    const ready = GD.REQUIRED_CLUES.every((c) => S.clues.includes(c));
+    if (!ready) return `<p class="court-guide">還不能結案：先在「對質」揭穿 ${GD.REQUIRED_CLUES.length} 組矛盾（目前 ${S.clues.length}）。</p>`;
+    const sus = Object.entries(GD.WITNESSES).map(([id, w]) => `<button class="portrait ${verdictPick.suspect === id ? "on" : ""}" data-sus="${id}"><img src="${asset(w.image)}" alt=""/><span>${w.name}</span></button>`).join("");
+    const rs = Object.entries(GD.FINAL_REASONS).map(([id, t]) => `<button class="stmt ${verdictPick.reason === id ? "on" : ""}" data-r="${id}">${t}</button>`).join("");
+    return `<p class="court-guide">1. 指出把原畫移出館外的人</p><div class="portraits">${sus}</div>
+      <p class="court-guide">2. 選出最完整的證據鏈</p><div class="stmts">${rs}</div>
+      <button class="red-btn" id="verdict-go" ${verdictPick.suspect && verdictPick.reason ? "" : "disabled"}>請法官裁決</button>`;
+  }
+  function bindVerdict() {
+    const box = $("overlay-box");
+    box.querySelectorAll("[data-sus]").forEach((b) => b.addEventListener("click", () => { verdictPick.suspect = b.dataset.sus; court("verdict"); }));
+    box.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => { verdictPick.reason = b.dataset.r; court("verdict"); }));
+    $("verdict-go")?.addEventListener("click", () => {
+      const ok = verdictPick.suspect === GD.CULPRIT_ID && verdictPick.reason === GD.CORRECT_REASON_ID;
+      S.ending = { ok }; save(); ok ? sfx.evidence() : sfx.deny(); court("verdict");
+    });
+    $("retry")?.addEventListener("click", () => { S.ending = null; verdictPick = { suspect: null, reason: null }; save(); court("verdict"); });
+    $("restart")?.addEventListener("click", () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); });
+  }
+  function endingHtml() {
+    if (S.ending.ok) {
+      const box = GD.ENV_OBJECTS.find((o) => o.id === "OBJ_BRASS_BOX");
+      return `<div class="ending good"><h2 class="red-title big">無罪</h2>
+        <p>法官宣判王冠宇無罪。門禁與警報紀錄證明林書妍在旁路期間進入展廳；複寫聯的壓痕指向林月琴舊畫室；紫外線下的人影與署名，說明了一切的起點。</p>
+        <p>${flag("boxOpen") ? box.summary : "（策展人辦公室的黃銅木匣裡，或許還藏著她的動機。）"}</p>
+        <p class="small">玻璃裡的「第六個人」，從來不是鬼——是被刮掉名字的畫家，一直站在畫裡。</p>
+        <button class="ghost-btn" id="restart">重新開始</button></div>`;
+    }
+    return `<div class="ending bad"><h2 class="red-title big">有罪</h2><p>你的指控說服不了法官。王冠宇被判有罪……真相仍被鎖在畫框裡。</p><button class="red-btn" id="retry">重新推理</button></div>`;
+  }
+
+  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ---------------- 序章（沿用原版四格） ----------------
+  function prologue(i = 0) {
+    const p = GD.PROLOGUE_PANELS[i];
+    if (!p) { closeOverlay(); go(S.scene); return; }
+    openOverlay(`<div class="prologue" style="background-image:url('${asset(p.image)}')">
+      <div class="pro-band"><p class="pro-chapter">${p.chapter}</p><h2>${p.title}</h2><p>${p.text}</p>${p.caption ? `<p class="pro-caption">${p.caption}</p>` : ""}</div>
+      <div class="pro-actions"><button class="ghost-btn" id="pro-skip">跳過</button><button class="red-btn" id="pro-next">${i === GD.PROLOGUE_PANELS.length - 1 ? "進入美術館" : "繼續"}</button></div></div>`, "full");
+    $("pro-next").addEventListener("click", () => prologue(i + 1));
+    $("pro-skip").addEventListener("click", () => prologue(99));
+  }
+
+  // ---------------- 啟動 ----------------
+  function start(resume) {
+    $("title-screen").classList.add("hidden");
+    if (resume) { const s = load(); if (s) S = Object.assign(fresh(), s); render(); go(S.scene); }
+    else { S = fresh(); render(); prologue(0); }
+  }
+  $("btn-start").addEventListener("click", () => start(false));
+  $("btn-continue").addEventListener("click", () => start(true));
+  if (load()) $("btn-continue").classList.remove("hidden");
+  $("btn-map").addEventListener("click", openMap);
+  $("btn-file").addEventListener("click", openFile);
+  $("btn-hint").addEventListener("click", () => narrate("提示：" + nextObjective(), 5000));
+  $("btn-court").addEventListener("click", () => court("ask"));
+  $("btn-sound").addEventListener("click", () => { soundOn = !soundOn; $("btn-sound").classList.toggle("off", !soundOn); });
+  $("narration").addEventListener("click", () => $("narration").classList.add("hidden"));
+  $("stage").addEventListener("click", () => { if (S.selected) { S.selected = null; renderInventory(); } });
+
+  // 漂浮灰塵
+  const dust = $("dust");
+  for (let i = 0; i < 28; i++) {
+    const d = document.createElement("i");
+    d.style.left = Math.random() * 100 + "%"; d.style.top = Math.random() * 100 + "%";
+    d.style.animationDelay = -Math.random() * 12 + "s"; d.style.animationDuration = 8 + Math.random() * 8 + "s";
+    dust.appendChild(d);
+  }
+
+  // 供自動測試使用
+  window.__v2 = { get state() { return S; }, go, nextObjective, SCENES, ITEMS };
+})();
