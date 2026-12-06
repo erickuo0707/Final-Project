@@ -104,7 +104,7 @@
           act: () => take("keyring", "tookKeyring", "長椅底下有一串鑰匙。大概是保全 19:05 衝去通報時掉的。") },
         { id: "reader", x: 85, y: 46, w: 7, h: 14, label: "門禁讀卡機",
           act: () => narrate("讀卡機沒有被撬開的痕跡。閉館後要進來，只能刷合法的識別證——紀錄會傳到 1F 保全中控區。") },
-        { id: "sensor", x: 60, y: 8, w: 22, h: 10, label: "軌道燈與感應器",
+        { id: "sensor", x: 45, y: 1, w: 10, h: 12, label: "軌道燈與感應器",
           act: () => narrate("夜間側光會以斜角打在畫框玻璃上。感應器沒有故障；若有人動過，紀錄只會留在中控台。") },
         { id: "toSecurity", x: 88, y: 32, w: 10, h: 40, label: "東側拱門 → 樓梯（1F 中控區）", exit: true, act: () => go("security") },
         { id: "toOffice", x: 0, y: 30, w: 8, h: 45, label: "西側迴廊 → 策展人辦公室", exit: true, act: actOfficeDoor },
@@ -230,7 +230,7 @@
     closeup("closeup_dock_door", has("dockcard") ? "門旁有感應器。（選取門禁卡再點門）" : "厚重的鐵門，旁邊是刷卡感應器。", true);
   }
   function actLogbook() {
-    if (!hasEv("E3")) { addEvidence("E3"); setFlag("knowCode"); return; }
+    if (!hasEv("E3")) { addEvidence("E3"); setFlag("knowCode"); narrate("勤務簿上的「18:42」被圈了好幾次。1F 中控台那台主機，要的不就是四位數時間碼？"); return; }
     showEvidence("E3", true);
   }
   function actRestorationDoor() {
@@ -426,7 +426,7 @@
   // ---------------- 機關 1：門禁主機密碼鎖 ----------------
   function openKeypad() {
     let code = "";
-    const hint = flag("knowCode") ? "勤務簿頁角寫著怪談出現的時間……" : "四位數時間碼。也許有人把某個時間寫在哪裡。";
+    const hint = flag("knowCode") ? "勤務簿寫著：「<b>18:42</b>，燈光轉暗，第六個人又出現了。」——時間碼不含冒號。" : "主機旁貼著保全的便條：「密碼＝那個怪談出現的時間，別再忘了。」<br>那個時間，清潔員好像寫在 B1 的勤務簿裡。";
     openOverlay(`
       <div class="puzzle keypad">
         <p class="kicker">門禁監控主機・已上鎖</p>
@@ -750,10 +750,27 @@
       center = portraitStage(witnessId);
     }
     if (tab === "challenge") {
-      const stmts = Object.entries(GD.STATEMENTS).map(([id, st]) => `<button class="testimony ${pick.stmt === id ? "on" : ""}" data-s="${id}"><span class="t-name">${st.witness_name}</span>「${st.text}」</button>`).join("");
-      side = `<div class="court-side"><p class="side-title">證言（選一段質疑）</p>${stmts}</div>`;
-      const sw = pick.stmt ? GD.STATEMENTS[pick.stmt].witness_id : witnessId;
-      center = portraitStage(sw);
+      // 對質板：上方進度 → ① 選證言 → ② 出示證物；對話框顯示審判長／證人的反應
+      const brokenStmt = Object.entries(GD.CORRECT_CHALLENGES).filter(([, v]) => S.clues.includes(v.clue_id)).map(([k]) => k.split("|")[0]);
+      const progress = GD.REQUIRED_CLUES.map((cid, i) => {
+        const done = S.clues.includes(cid);
+        const entry = Object.values(GD.CORRECT_CHALLENGES).find((v) => v.clue_id === cid);
+        return `<div class="clue-slot ${done ? "done" : ""}"><span class="clue-no">矛盾${"一二三四"[i]}</span><span>${done ? entry.summary : "尚未揭穿"}</span></div>`;
+      }).join("");
+      const stmts = Object.entries(GD.STATEMENTS).map(([id, st]) => {
+        const wit = GD.WITNESSES[st.witness_id], broken = brokenStmt.includes(id);
+        return `<button class="t-card ${pick.stmt === id ? "on" : ""} ${broken ? "broken" : ""}" data-s="${id}" ${broken ? "disabled" : ""}>
+          <img src="${asset(wit.image)}" alt=""/><span class="t-body"><b>${st.witness_name}</b><small>${wit.role}</small>「${st.text}」</span>${broken ? `<span class="stamp">已揭穿</span>` : ""}</button>`;
+      }).join("");
+      const evs = GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) => `<div class="e-card ${pick.stmt ? "" : "off"}">
+          <button class="e-main" data-e="${e.id}" ${pick.stmt ? "" : "disabled"}><img src="${asset(e.image)}" alt=""/><span class="e-id">${e.id}</span><b>${e.title}</b><small>${e.time_hint}</small></button>
+          <button class="e-info" data-info="${e.id}" title="看證物內容">內容</button></div>`).join("");
+      center = `<div class="challenge-board">
+        <div class="clue-progress">${progress}</div>
+        <p class="step-title"><span class="step-no">1</span>選一段你認為有矛盾的證言</p>
+        <div class="t-row">${stmts}</div>
+        <p class="step-title ${pick.stmt ? "" : "dim"}"><span class="step-no">2</span>${pick.stmt ? `出示能推翻「${GD.STATEMENTS[pick.stmt].witness_name}」證言的證物（點證物即出示）` : "先選好證言，再出示證物"}</p>
+        <div class="e-row">${evs}</div></div>`;
       if (!line || line.mode !== "challenge") line = { mode: "challenge", who: "審判長", text: pick.stmt ? "請出示能推翻這段證言的證物。" : `辯方，請指出證言與證物的矛盾。（還需 ${GD.REQUIRED_CLUES.length - S.clues.length} 組）` };
     }
     if (tab === "verdict") {
@@ -769,8 +786,7 @@
         line = { who: "審判長", text: "辯方，請指出把《海霧港灣》移出館外的人，並說明你的證據鏈。" };
       }
     }
-    const tray = tab === "challenge"
-      ? `<div class="ev-tray">${GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) => `<button class="ev-slot" data-e="${e.id}" ${pick.stmt ? "" : "disabled"} title="${e.title}"><img src="${asset(e.image)}" alt=""/><span>${e.id}</span></button>`).join("")}</div>` : "";
+    const tray = "";
     const switcher = tab === "ask" ? `<div class="w-switch">${Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="w-chip ${id === witnessId ? "on" : ""}" data-w="${id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("")}</div>` : "";
     openOverlay(`
       <div class="court2" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')">
@@ -797,6 +813,11 @@
     $("log-btn")?.addEventListener("click", () => showLog(wid));
     box.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => { pick.stmt = b.dataset.s; courtLine = null; court("challenge"); }));
     box.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", () => present(b.dataset.e)));
+    box.querySelectorAll("[data-info]").forEach((b) => b.addEventListener("click", () => {
+      const e = evidenceById[b.dataset.info];
+      openOverlay(`<div class="evidence-card"><p class="kicker">卷宗・${e.id}</p><h2 class="red-title">${e.title}</h2><img src="${asset(e.image)}" alt=""/><p class="time">${e.time_hint}</p><p>${e.detail}</p><button class="ghost-btn close-ov" id="ev-back">回到對質</button></div>`);
+      $("ev-back").addEventListener("click", () => court("challenge"));
+    }));
     box.querySelectorAll("[data-sus]").forEach((b) => b.addEventListener("click", () => { verdictPick.suspect = b.dataset.sus; court("verdict"); }));
     box.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => { verdictPick.reason = b.dataset.r; court("verdict"); }));
     $("verdict-go")?.addEventListener("click", () => {

@@ -193,12 +193,6 @@ body.has-band-art .vn-dialog { background: url("../assets/v2/ui_band.png") cente
 .vn-plate { position: absolute; left: 48px; top: -16px; padding: 3px 16px; font-size: 15px; letter-spacing: .2em; color: #fff; background: #7d1416; box-shadow: 0 2px 6px rgba(0, 0, 0, .6); }
 .vn-dialog.hit .vn-plate { background: #a3262b; }
 .vn-dialog.miss p { color: #7d1416; }
-.ev-tray { left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; gap: 8px; }
-.ev-slot { position: relative; width: 64px; height: 46px; padding: 0; border: 2px solid rgba(150, 30, 36, .7); background: #120b09; }
-.ev-slot img { width: 100%; height: 100%; object-fit: cover; }
-.ev-slot span { position: absolute; left: 2px; bottom: 1px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000; }
-.ev-slot:not(:disabled):hover { border-color: #ff4a50; transform: translateY(-3px); }
-.ev-slot:disabled { opacity: .45; cursor: not-allowed; }
 .log .vn-log { max-height: 60vh; overflow: auto; line-height: 1.75; }
 .log .user { color: var(--ink-dim); }
 .ending-page .pro-band p { margin: 6px 0; font-size: clamp(14px, 1.45vw, 17px); }
@@ -331,3 +325,50 @@ button.map-spot:hover { box-shadow: inset 0 0 0 2px rgba(214, 160, 90, .8); }
 .map-spot.locked { background: rgba(0, 0, 0, .72); }
 .map-spot .map-name { background: rgba(0, 0, 0, .65); }
 .map-spot.locked .map-name { position: absolute; inset: auto 0 40% 0; background: none; color: #6a5a4a; text-align: center; }
+
+/* 對質板 */
+.challenge-board { position: absolute; left: 50%; transform: translateX(-50%); top: 0; bottom: 0; width: min(96vw, 1180px); overflow: auto; padding: 4px 8px 12px; }
+.court-center:has(.challenge-board) { left: 16px; right: 16px; top: 62px; bottom: 150px; display: block; }
+.clue-progress { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.clue-slot { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; font-size: 13px; line-height: 1.6; color: #8a7a6a; background: rgba(14, 8, 6, .8); border: 1px dashed #4a3026; }
+.clue-slot.done { color: #f3e2d2; border: 1px solid rgba(214, 160, 90, .6); background: rgba(40, 18, 10, .85); }
+.clue-no { flex: none; padding: 1px 8px; color: #fff; background: #4a2a24; letter-spacing: .1em; }
+.clue-slot.done .clue-no { background: #a3262b; }
+.step-title { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; font-size: 16px; letter-spacing: .08em; color: #f3e2d2; text-shadow: 0 1px 3px #000; }
+.step-title.dim { color: #7a6a5a; }
+.step-no { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 50%; background: var(--red); color: #fff; font-size: 14px; }
+.step-title.dim .step-no { background: #3a2a24; }
+.t-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.t-card { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 10px; text-align: left; line-height: 1.6; font-size: 14px; color: #2a1a12; background: linear-gradient(#ece1ca, #d8c8a8); border: 0; box-shadow: 0 3px 10px rgba(0, 0, 0, .6); }
+.t-card img { width: 56px; height: 70px; object-fit: cover; object-position: top; flex: none; }
+.t-card b { display: block; color: #7d1416; letter-spacing: .15em; }
+.t-card small { display: block; margin-bottom: 2px; color: #6a5040; font-size: 12px; }
+.t-card:hover:not(:disabled) { box-shadow: 0 0 0 2px rgba(214, 160, 90, .9), 0 3px 10px rgba(0, 0, 0, .6); }
+.t-card.on { box-shadow: 0 0 0 3px #ff4a50, 0 0 18px var(--red-glow); transform: translateY(-2px); }
+.t-card.broken { opacity: .55; cursor: default; }
+.stamp { position: absolute; right: 10px; top: 8px; padding: 2px 10px; font-weight: 700; color: #a3262b; border: 2px solid #a3262b; transform: rotate(-10deg); letter-spacing: .15em; }
+.e-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.e-card { position: relative; display: flex; flex-direction: column; background: rgba(14, 8, 6, .9); border: 1px solid #5a2a24; transition: transform .15s, box-shadow .15s; }
+.e-card:hover:not(.off) { transform: translateY(-3px); box-shadow: 0 0 0 2px #ff4a50, 0 0 16px var(--red-glow); }
+.e-card.off { opacity: .45; }
+.e-main { display: flex; flex-direction: column; gap: 3px; padding: 0 0 8px; text-align: left; color: var(--ink); background: none; border: 0; }
+.e-main:disabled { cursor: not-allowed; }
+.e-main img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.e-main b { padding: 0 8px; font-size: 14px; line-height: 1.4; }
+.e-main small { padding: 0 8px; font-size: 12px; color: var(--gold); }
+.e-id { position: absolute; left: 6px; top: 6px; padding: 1px 6px; font-size: 12px; color: #fff; background: rgba(125, 20, 22, .9); }
+.e-info { position: absolute; right: 6px; top: 6px; padding: 2px 8px; font-size: 12px; color: var(--ink); background: rgba(0, 0, 0, .7); border: 1px solid rgba(201, 163, 90, .6); }
+@media (max-width: 900px), (max-height: 560px) {
+  .t-row { grid-template-columns: 1fr; }
+  .e-row { grid-template-columns: repeat(3, 1fr); }
+  .court-center:has(.challenge-board) { top: 58px; }
+  .clue-progress { display: none; }
+  .step-title { margin: 4px 0 6px; font-size: 14px; }
+  .t-card { padding: 6px 8px; font-size: 13px; }
+  .t-card img { width: 40px; height: 50px; }
+}
+/* 小螢幕時立繪會往上長到分頁列，不讓它擋住點擊 */
+.court-center { pointer-events: none; }
+.court-center > * { pointer-events: auto; }
+.court-center > .stand { pointer-events: none; }
+@media (min-width: 700px) and (max-height: 560px) { .t-row { grid-template-columns: repeat(3, 1fr); } .t-card img { display: none; } }
