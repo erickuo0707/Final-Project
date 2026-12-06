@@ -87,9 +87,9 @@ B1 修復室 R-07：拆下【紫外線燈管】→ 和手電筒組合成【紫�
 
 請只做原創美術，不要模仿《紙嫁衣》或其他作品的角色、場景與介面圖。
 
-## Shader 特效試點（2F B 展廳）
+## Shader 特效（場景）
 
-- `v2/fx.js`：純 WebGL 全螢幕 shader（不引入 Three.js，只需要一個貼圖四邊形，省下約 700KB）。只在 `gallery` 場景啟用，以 canvas 疊在場景圖上；hotspot 照舊可點。
+- `v2/fx.js`：純 WebGL 全螢幕 shader（不引入 Three.js，只需要一個貼圖四邊形，省下約 700KB）。每個場景在 `CONF` 設定霧量、霧色、玻璃反光、螢幕掃描線；有 `assets/v2/fx/scene_<key>_depth.png` 與 `_light_mask.png`（螢幕場景另有 `_screen_mask.png`）的場景才會啟用，其餘維持 2D。hotspot 照舊可點。
 - 效果：深度視差（滑鼠／手指移動，無輸入時緩慢漂移）、遠處與地面的霧、投射燈閃爍與光束浮塵、玻璃斜向反光，以及每 18 秒在畫作玻璃裡浮現一次的女子人影（同時燈光轉暗）。
 - 素材：`assets/v2/fx/`（Antigravity 用 Depth Anything V2 算的深度圖、玻璃與燈光遮罩、人影剪影，說明見 `fx_notes.md`）。
 - 退路：WebGL 不可用、素材載入失敗或系統設定「減少動態效果」時，維持原本 2D 圖。網址加 `?ghost` 可讓人影常駐（展示／除錯用）。

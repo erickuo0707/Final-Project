@@ -923,7 +923,7 @@
         text: "18:41，林書妍用策展人專用的管理帳號，把 B 展廳的感應器切成旁路。\n18:42，她刷卡走進展廳。夜間側光同時亮起——玻璃裡浮出的第六道人影，只是光照在原作清漆下的隱藏人像。\n她把原作換成修復室編號 R-07 的仿作。18:54 警報恢復，18:56，一只標著「器材退庫」的恆溫箱由她簽核，從西側裝卸區出館。" },
       { art: "closeup_box_contents", fallback: GD.SCENE_IMAGES?.curator_office || "assets/scene_curator_office.jpg", kicker: "動機", title: "被刮掉的名字",
         text: `原作清漆下藏著一名女子，旁邊是被覆蓋的署名「林月琴」——林書妍的外祖母。館藏卡與明早的拍賣目錄，卻只列了畫家沈景川。\n${flag("boxOpen") ? box.summary : "董事會否決了補列共同創作者。她選擇在目錄公開之前，把畫帶走。"}` },
-      { art: "ending_dawn", fallback: "assets/prologue_3.jpg", kicker: "其他人", title: "天亮之後",
+      { art: "ending_dawn", fallback: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "其他人", title: "天亮之後",
         text: "夜班保全陳建中承認，他以為旁路是例行檢修，沒有追問、也沒有如實回報——這是他的失職。\n王冠宇走出法院。他在勤務簿上畫下的「第六個人」，從頭到尾都是真的。" },
       { art: "ending_studio", fallback: "assets/prologue_4.jpg", kicker: "尾聲", title: "第六個人",
         text: "複寫聯上的地址，指向林月琴的舊畫室。\n玻璃裡的「第六個人」，從來不是鬼——是被刮掉名字的畫家，一直站在畫裡。", last: "restart" },
