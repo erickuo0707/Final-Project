@@ -1806,7 +1806,7 @@ export default function(component) {
                     window.__e2Unlocked = true;
                     renderE2Switches();
                 } else {
-                    renderE2Switches('分區不符：請只開啟「2F B 展廳」', true);
+                    renderE2Switches('分區不符：請核對選取區域是否與案發位置相符', true);
                 }
             };
         }
@@ -1864,6 +1864,11 @@ export default function(component) {
     if (isDiffCollected) {
         window.__diffFound = { d1: true, d2: true, d3: true };
     }
+    const diffDetails = {
+        d1: '破綻 ①：畫布邊角露出修復室編號貼條',
+        d2: '破綻 ②：中央海霧缺少清漆下的人影',
+        d3: '破綻 ③：外框角落留有快速拆換的細微刮痕',
+    };
     const renderDiff = () => {
         if (!diffStage) return;
         let cnt = 0;
@@ -1876,7 +1881,13 @@ export default function(component) {
                 spot.textContent = ok ? '✓' : '';
             }
             const item = mount.querySelector(`[data-diff-item="${id}"]`);
-            if (item) item.classList.toggle('found', ok);
+            if (item) {
+                item.classList.toggle('found', ok);
+                const position = ['d1', 'd2', 'd3'].indexOf(id) + 1;
+                item.textContent = ok
+                    ? `🔍 ${diffDetails[id]}`
+                    : `🔍 可疑位置 ${position}：尚未檢查`;
+            }
         });
         const counter = mount.querySelector('.diff-counter');
         if (counter) counter.textContent = `已找出仿作破綻：${cnt} / 3`;
@@ -1893,14 +1904,6 @@ export default function(component) {
                 renderDiff();
             };
         });
-        const diffHintBtn = mount.querySelector('[data-action="diff-hint"]');
-        if (diffHintBtn) {
-            diffHintBtn.onclick = (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                diffStage.classList.toggle('hint-on');
-            };
-        }
     }
 
     // ======== 關卡 6 (OBJ_BRASS_BOX · 策展人辦公室)：三輪黃銅密碼箱 (R-0-7) ========
@@ -2211,11 +2214,11 @@ st.markdown(
 
 PAGES = ["案件卷宗", "詢問證人", "時間線推理", "證據攻防", "最後推理"]
 PAGE_GUIDES = {
-    "案件卷宗": "💡 <b>步驟 1｜6 區域互動解謎搜查</b>：從<b>🏛️ 2F B 展廳</b>出發，動手解開<b>側光角度＋紫外線顯影</b>、<b>中控室密碼鎖（1842）</b>、<b>警報分區開關</b>、<b>修復室 R-07 顯微鏡找碴</b>、<b>複寫聯掀頁</b>與<b>策展人黃銅密碼箱</b>，探索三層樓 6 大空間並收齊卷宗！",
+    "案件卷宗": "💡 <b>步驟 1｜6 區域互動解謎搜查</b>：從<b>🏛️ 2F B 展廳</b>出發，點擊場景物件、翻閱紀錄並解開六項互動謎題，逐步收集案件證物。提示會提供觀察方向，答案需要由你根據線索推理。",
     "詢問證人": "💡 <b>步驟 2｜詢問三位證人</b>：點選證人切換對象，可用「快捷追問」或自由輸入問題，觀察誰的說法有破綻。在現場蒐集更多證物會解鎖新的追問。",
     "時間線推理": "💡 <b>步驟 3｜重建案發時間線</b>：把四張關鍵紀錄放回正確時間，再判斷出庫單和勤務簿「能證明什麼、不能證明什麼」。答錯會逐步給提示，可不限次重試。",
-    "證據攻防": "💡 <b>步驟 4｜在法庭上提出矛盾</b>：先選一句「說謊或有誤的證詞」，再選一項「能推翻它的證物」，找出 <b>2 項關鍵矛盾</b>。答錯會逐步提示，第三級會揭示正確配對，不會直接判輸。",
-    "最後推理": "💡 <b>步驟 5｜揭開真相並結案</b>：蒐集證物、重建時間線、辨明證據界線並揭穿兩項矛盾後，指出誰移走原畫，並選出能說明原因的證據鏈。",
+    "證據攻防": "💡 <b>步驟 4｜在法庭上提出矛盾</b>：先選一句可能有誤的證詞，再選能核對它的證物，找出 <b>2 項關鍵矛盾</b>。答錯會逐步得到觀察方向，提示不會直接公布配對。",
+    "最後推理": "💡 <b>步驟 5｜完成結案推理</b>：整理證物、時間線與法庭矛盾，選出嫌疑人及支持結論的證據鏈。錯誤結案不會公布真相；成功結案後才會揭曉完整故事。",
 }
 
 INITIAL_GAME = {
@@ -2350,7 +2353,7 @@ def _build_interactive_gadget_html(ev_id: str, ev_img_uri: str) -> str:
             "<button type='button' class='kp-btn enter' data-kp-key='ENT'>✓ 解鎖</button>"
             "</div>"
             "<button type='button' class='puzzle-hint-btn' data-toggle-hint='#hint-e1'>💡 查看密碼線索提示</button>"
-            "<div class='puzzle-hint-text' id='hint-e1'>提示：回想序章或 B1 勤務簿第 2 頁寫著「＿＿：＿＿，燈光轉暗，第六個人又出現了」的 4 位數字（答案：1842）。</div>"
+            "<div class='puzzle-hint-text' id='hint-e1'>提示：比對序章與 B1 勤務簿中重複出現的時間線索，將時、分合併為四位數後再輸入。</div>"
             "</div>"
         )
     if ev_id == "E2":
@@ -2365,7 +2368,7 @@ def _build_interactive_gadget_html(ev_id: str, ev_img_uri: str) -> str:
             "</div>"
             "<button type='button' class='gadget-toggle-btn' data-action='e2-scan'>📡 掃描選定分區的旁路日誌</button>"
             "<button type='button' class='puzzle-hint-btn' data-toggle-hint='#hint-e2'>💡 查看操作提示</button>"
-            "<div class='puzzle-hint-text' id='hint-e2'>提示：《海霧港灣》位於 2F B 展廳。請單獨開啟「ZONE 2F-B」，保持其餘兩區為 OFF 再按下掃描！</div>"
+            "<div class='puzzle-hint-text' id='hint-e2'>提示：先比對各分區標籤與案發地點，再逐一測試；每次只開啟一個分區，觀察掃描結果。</div>"
             "</div>"
         )
     if ev_id == "E5":
@@ -2465,18 +2468,19 @@ def _build_env_puzzle_html(obj: dict, sc_img_uri: str) -> tuple[str, str]:
             "</div>"
             "<div class='diff-stage'>"
             f"<img src='{p2_uri}' alt='R-07 仿作畫布放大檢視'/>"
-            "<button type='button' class='diff-hotspot' data-diff-spot='d1' style='left:64%;top:62%;' title='檢查右下角貼條'></button>"
-            "<button type='button' class='diff-hotspot' data-diff-spot='d2' style='left:34%;top:42%;' title='檢查海霧清漆層'></button>"
-            "<button type='button' class='diff-hotspot' data-diff-spot='d3' style='left:78%;top:79%;' title='檢查畫框邊角撬痕'></button>"
+            "<button type='button' class='diff-hotspot' data-diff-spot='d1' style='left:64%;top:62%;' title='檢查此處細節'></button>"
+            "<button type='button' class='diff-hotspot' data-diff-spot='d2' style='left:34%;top:42%;' title='檢查此處細節'></button>"
+            "<button type='button' class='diff-hotspot' data-diff-spot='d3' style='left:78%;top:79%;' title='檢查此處細節'></button>"
             "</div>"
-            "<button type='button' class='puzzle-hint-btn' data-action='diff-hint'>💡 閃爍顯示 3 處可疑位置</button>"
+            "<button type='button' class='puzzle-hint-btn' data-toggle-hint='#hint-diff'>💡 查看比對方向</button>"
+            "<div class='puzzle-hint-text' id='hint-diff'>提示：將現場畫作與舊底片比對，留意畫作細節及修復痕跡是否一致。</div>"
             "</div>"
         )
         right_html = (
             "<div class='diff-checklist'>"
-            "<div class='diff-check-item' data-diff-item='d1'>🔍 破綻 ①：畫布邊角露出修復室編號「R-07」貼條</div>"
-            "<div class='diff-check-item' data-diff-item='d2'>🔍 破綻 ②：中央海霧缺少清漆下的第六道女子人影</div>"
-            "<div class='diff-check-item' data-diff-item='d3'>🔍 破綻 ③：外框角落留有快速拆換的細微刮痕</div>"
+            "<div class='diff-check-item' data-diff-item='d1'>🔍 可疑位置 1：尚未檢查</div>"
+            "<div class='diff-check-item' data-diff-item='d2'>🔍 可疑位置 2：尚未檢查</div>"
+            "<div class='diff-check-item' data-diff-item='d3'>🔍 可疑位置 3：尚未檢查</div>"
             "</div>"
         )
         return left_html, right_html
@@ -2505,7 +2509,7 @@ def _build_env_puzzle_html(obj: dict, sc_img_uri: str) -> tuple[str, str]:
             "</div>"
             "<button type='button' class='gadget-toggle-btn' data-action='brass-open'>🔓 嘗試開啟黃銅木匣</button>"
             "<button type='button' class='puzzle-hint-btn' data-toggle-hint='#hint-brass'>💡 查看密碼提示</button>"
-            "<div class='puzzle-hint-text' id='hint-brass'>提示：林書妍用來調包《海霧港灣》的修復室仿作編號是哪三碼？（答案：R - 0 - 7）</div>"
+            "<div class='puzzle-hint-text' id='hint-brass'>提示：查閱修復室採證與畫框標記，找出仿作使用的修復編號，再依此調整三個轉輪。</div>"
             "</div>"
         )
         right_html = (
@@ -2657,9 +2661,9 @@ def build_museum_scene_html(
         needs_lock = ev_id in ("E1", "E2") and not is_visited
         lock_cls = "is-locked" if needs_lock else ""
         lock_msg = (
-            "🔐 請先在左側金屬鍵盤輸入 4 位數時間碼（1842）解鎖終端機"
+            "🔐 請先調查館內線索，找出四位數時間碼後再解鎖終端機"
             if ev_id == "E1"
-            else "🎛️ 請先在左側將「ZONE 2F-B」切換至 SCAN ON 並按下掃描還原紀錄"
+            else "🎛️ 請根據現場資訊判斷要檢測的警報分區，再掃描還原紀錄"
         )
         rows_container = (
             f"<div class='board-rows puzzle-locked-rows {lock_cls}' data-lock-wrap='{ev_id}'>"
@@ -2735,7 +2739,7 @@ def build_museum_scene_html(
             veil_msg = (
                 "🔬 請先在左側畫布上點出全部 3 處仿作破綻，解開修復室結論！"
                 if obj.get("puzzle_type") == "spot_diff"
-                else "🔐 請先在左側轉盤對齊三碼修復編號（R-0-7）開啟黃銅木匣！"
+                else "🔐 請參考修復紀錄與畫框線索推理三輪編號，再嘗試開啟黃銅木匣。"
             )
             right_block = (
                 f"<div class='board-rows puzzle-locked-rows {lock_cls}' data-lock-wrap='{obj_id}'>"
@@ -3213,8 +3217,8 @@ if page == "案件卷宗":
             st.info(
                 "🗺️ **館內三層樓 6 大探索區域**：\n"
                 "- **🏛️ 2F B 展廳**：《海霧港灣》主牆畫框（夜間側光角度＋UV 紫外線顯影關卡，初始開放）。\n"
-                "- **🕯️ 2F 策展人辦公室**：拍賣預展清冊與三輪黃銅密碼箱（R-0-7 隱藏機關）。\n"
-                "- **🛡️ 1F 保全中控區**：4 位數密碼門禁主機（1842）與警報分區開關面板。\n"
+                "- **🕯️ 2F 策展人辦公室**：拍賣預展清冊與三輪黃銅密碼箱。\n"
+                "- **🛡️ 1F 保全中控區**：門禁終端與警報分區開關面板。\n"
                 "- **📦 1F 西側裝卸區**：恆溫運輸箱通道與可滑動掀開的複寫聯出庫單。\n"
                 "- **🧹 B1 地下器材室**：清潔推車與可翻頁查閱 18:42 速寫的勤務簿。\n"
                 "- **🎨 B1 修復室 R-07**：R-07 仿作畫架顯微鏡找碴關卡與紫外線底片燈箱。"
@@ -3593,9 +3597,9 @@ elif page == "證據攻防":
                 if game["wrong_challenges"] == 1:
                     hint = "提示 1：比對證詞裡明確提到的時間、地點或系統狀態。"
                 elif game["wrong_challenges"] == 2:
-                    hint = "提示 2：『閉館後沒有進入 B 展廳』要對照 E1；『警報沒有被解除』要對照 E2。"
+                    hint = "提示 2：把兩句證詞分開核對，分別查找能直接記錄相關行為或系統狀態的資料。"
                 else:
-                    hint = "提示 3：正確配對是「策展人證詞＋E1」和「保全證詞＋E2」。選好後重新提出異議即可繼續。"
+                    hint = "提示 3：先找出每句證詞中可被客觀紀錄驗證的細節，再選最直接對應的證物；提示不會代替你完成配對。"
                 game["last_court_result"] = {
                     "success": False,
                     "summary": "矛盾不成立",
@@ -3623,7 +3627,7 @@ elif page == "證據攻防":
 
 elif page == "最後推理":
     st.subheader("🏛️ 最後推理：向法官提出結案陳詞")
-    st.write("誰在拍賣前移走原畫？林書妍的進出紀錄、警報旁路、勤務簿怪談和紫外線底片各說明了什麼？請把線索串在一起，也別把空白出庫單當成箱內物品的直接證明。")
+    st.write("誰在拍賣前移走原畫？門禁與警報紀錄、勤務簿、出庫文件及紫外線鑑定各能說明什麼？請將線索互相核對，也留意空白出庫單不能直接證明箱內物品。")
 
     check_col1, check_col2, check_col3 = st.columns(3)
     with check_col1:
@@ -3662,7 +3666,7 @@ elif page == "最後推理":
             key="final_suspect",
         )
         reason_id = st.radio(
-            "👉 2. 哪條證據鏈能說明她為什麼移走原畫？",
+            "👉 2. 哪條證據鏈最能支持你的結案陳詞？",
             list(FINAL_REASONS),
             index=None,
             format_func=lambda key: FINAL_REASONS[key],
@@ -3719,11 +3723,9 @@ elif page == "最後推理":
             }
         else:
             if not complete_record:
-                body = "卷宗仍有關鍵證物未讀或矛盾尚未在法庭上揭穿，法官認為你的結論程序與證據不足。"
-            elif suspect_id != CULPRIT_ID:
-                body = "你的指控與門禁紀錄、警報旁路及拍賣預展出庫紀錄無法互相印證；法官駁回你的結論。"
+                body = "卷宗仍有必要的證物或推理步驟尚未完成，法官認為目前的結案程序與證據不足。"
             else:
-                body = "你找到了正確的嫌疑人，卻沒有選出能串起全案的正確證據鏈；法官裁定證據不足。"
+                body = "法官認為目前提交的結論與證據鏈不足以完成證明。重新檢查證詞、時間線與各項紀錄後再試；完整真相會在成功結案後揭曉。"
             game["ending"] = {
                 "success": False,
                 "title": "證據不足，結案失敗",
