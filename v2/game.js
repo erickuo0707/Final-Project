@@ -317,6 +317,7 @@
     retireItems();
     const sc = SCENES[S.scene];
     $("scene-img").src = asset(sc.image);
+    $("stage-bg").style.backgroundImage = `url("${asset(sc.image)}")`;
     $("scene-img").alt = sc.name;
     $("scene-title").textContent = sc.name;
     const hs = $("hotspots");
