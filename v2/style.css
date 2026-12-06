@@ -47,7 +47,7 @@ button { font-family: inherit; cursor: pointer; }
 @keyframes pulse { 50% { box-shadow: 0 0 16px var(--red-glow); } }
 
 /* 敘事字條：泛黃舊紙條，放在畫面下方、道具欄上面；不再用整條鮮紅色帶 */
-.narration { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); width: min(90vw, 820px); padding: 14px 28px 14px 44px; z-index: 6; pointer-events: none;
+.narration { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); width: min(90vw, 820px); padding: 14px 28px 14px 44px; z-index: 6; pointer-events: none;
   background: linear-gradient(180deg, rgba(28, 20, 16, .92), rgba(16, 11, 9, .92));
   border-top: 1px solid rgba(201, 163, 90, .45); border-bottom: 1px solid rgba(201, 163, 90, .25);
   box-shadow: 0 8px 30px rgba(0, 0, 0, .6); }
@@ -60,6 +60,8 @@ button { font-family: inherit; cursor: pointer; }
 /* Antigravity 的字條底圖存在時改用底圖 */
 body.has-band-art .narration { background: url("../assets/v2/ui_band.png") center / 100% 100% no-repeat; border: 0; box-shadow: none; padding: 22px 64px; }
 body.has-band-art .narration::before { display: none; }
+body.has-band-art .narration p { color: #241510; font-weight: 600; text-shadow: 0 1px 0 rgba(255, 248, 232, .55); }
+body.has-band-art .narration.deny p { color: #7d1416; }
 
 /* 底部道具欄 */
 .inventory { position: fixed; left: 0; right: 0; bottom: 0; height: 96px; display: flex; align-items: center; justify-content: center; z-index: 4;
@@ -135,13 +137,26 @@ body.has-band-art .narration::before { display: none; }
 .map-cell.here { border-color: #ff4a50; box-shadow: 0 0 10px var(--red-glow); }
 .map-cell.locked { color: #5a4a3a; border-style: dashed; }
 
-/* 序章 */
-.prologue { position: relative; width: 100%; height: 100%; background: center / cover no-repeat; }
-.pro-band { position: absolute; left: 0; right: 0; bottom: 18%; padding: 22px 12%; background: linear-gradient(90deg, transparent, var(--red-band) 12%, var(--red-band) 88%, transparent); text-align: center; line-height: 1.8; }
-.pro-band h2 { margin: 2px 0 8px; letter-spacing: .15em; }
-.pro-chapter { margin: 0; color: #ffc9cb; letter-spacing: .2em; font-size: 14px; }
-.pro-caption { font-weight: bold; color: #fff; }
-.pro-actions { position: absolute; right: 4%; bottom: 5%; display: flex; gap: 12px; }
+/* 序章：底部舊紙條，台詞延遲浮現，最後一格推鏡並漸暗 */
+.prologue { position: relative; width: 100%; height: 100%; background: center / cover no-repeat; animation: pro-in .6s ease-out; }
+.prologue.push { animation: pro-in .6s ease-out, push-in 9s ease-out forwards; }
+.prologue.fade-out { transition: filter .6s, opacity .6s; filter: brightness(0); opacity: 0; }
+@keyframes pro-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes push-in { from { background-size: 100% auto; } to { background-size: 112% auto; } }
+.prologue::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, .7)); pointer-events: none; }
+.pro-band { position: absolute; z-index: 1; left: 50%; bottom: 3%; transform: translateX(-50%); width: min(92vw, 880px); padding: 20px 36px; text-align: left; line-height: 1.85;
+  background: linear-gradient(180deg, rgba(28, 20, 16, .9), rgba(14, 10, 8, .92)); border-top: 1px solid rgba(201, 163, 90, .45); border-bottom: 1px solid rgba(201, 163, 90, .25); }
+body.has-band-art .pro-band { background: url("../assets/v2/ui_band.png") center / 100% 100% no-repeat; border: 0; padding: 30px 64px; color: #241510; }
+body.has-band-art .pro-band h2 { color: #241510; }
+body.has-band-art .pro-chapter { color: #7d1416; }
+body.has-band-art .pro-caption { color: #3a1a12; }
+.pro-band h2 { margin: 2px 0 6px; letter-spacing: .15em; font-size: clamp(20px, 2.4vw, 28px); }
+.pro-band p { margin: 4px 0; }
+.pro-chapter { margin: 0; color: #d9a0a2; letter-spacing: .2em; font-size: 14px; }
+.pro-caption { font-weight: bold; opacity: 0; transform: translateY(4px); transition: opacity .6s, transform .6s; }
+.pro-caption.show { opacity: 1; transform: none; }
+.pro-actions { position: absolute; z-index: 1; right: 3%; top: 4%; display: flex; gap: 12px; }
+@media (max-height: 500px) { .pro-band { bottom: 3%; padding: 12px 22px; line-height: 1.6; font-size: 14px; } body.has-band-art .pro-band { padding: 18px 40px; } }
 
 /* 法庭 */
 .court { width: 100%; height: 100%; background: center / cover no-repeat; overflow: auto; }
@@ -251,4 +266,4 @@ body.shake .game { animation: shake-x .5s; }
 /* 道具欄外框美術存在時改用美術 */
 body.has-slot-art .slot { background: url("../assets/v2/ui_slot.png") center / 100% 100% no-repeat; border-color: transparent; box-shadow: none; }
 body.has-slot-art .slot.selected { filter: drop-shadow(0 0 10px var(--red-glow)); }
-@media (max-height: 500px), (max-width: 700px) { .narration { bottom: 72px; padding: 10px 18px 10px 36px; } }
+@media (max-height: 500px), (max-width: 700px) { .narration { bottom: 100px; padding: 10px 18px 10px 36px; } }

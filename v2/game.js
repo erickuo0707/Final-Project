@@ -819,13 +819,39 @@
 
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  // ---------------- 序章（沿用原版四格） ----------------
+  // ---------------- 序章（v2 版：與 Antigravity 討論後重寫，開頭不揭露林月琴與恆溫箱） ----------------
+  const PROLOGUE = [
+    { chapter: "18:42｜閉館之後", title: "玻璃裡，多了一個人", image: "assets/prologue_1.jpg",
+      text: "閉館鐘聲一落，B 展廳的頂燈便逐排熄滅。每到 18:42，側牆補光斜切過《海霧港灣》的防反光玻璃——畫裡原本只有五個人，玻璃上卻會靜靜多出一道女子剪影。",
+      caption: "「它又站出來了。」——勤務簿頁角，發抖的鉛筆字跡" },
+    { chapter: "19:05｜巡場異常", title: "沒有響過的警報", image: "assets/prologue_2.jpg",
+      text: "拍賣預展前一晚，巡場手電筒掃過畫框，才發現《海霧港灣》早已被調包——框裡只剩一張角落印著 R-07 的仿作。門窗完好、畫框沒被撬毀，卻沒有任何警報聲響起。",
+      caption: "「這座美術館裡，有人替黑暗開了門。」" },
+    { chapter: "嫌疑人｜王冠宇", title: "最方便頂罪的人", image: "assets/prologue_3.jpg",
+      text: "清潔員王冠宇當晚仍在館內，勤務簿上只有孤零零的簽到與簽退，頁角卻塗著一張發抖的「第六個人」速寫。眾人認定他趁值班空檔監守自盜；他縮在地下室的桌燈旁，反覆只說同一句話：",
+      caption: "「我那晚沒上樓……可是，我真的看過玻璃裡多了一個人。」" },
+    { chapter: "拍賣前夜｜最後機會", title: "在真相被定價之前", image: GD.SCENE_IMAGES?.museum || "assets/scene_museum.jpg", push: true,
+      text: "明天清晨，拍賣預展目錄就要公開，所有人都急著把這場竊案草草結案。你受託替王冠宇辯護，趁夜重回空無一人的 B 展廳——巡場時倉促掉落的一串鑰匙，還靜靜躺在陰影裡。",
+      caption: "「查清玻璃裡的人是誰、原畫去了哪裡，以及誰把罪名推給了清潔員。」" },
+  ];
+  function rustle() { tone(2400, 0.12, "triangle", 0.015); tone(1800, 0.1, "triangle", 0.012, 0.05); }
+  function lockClunk() { tone(70, 0.5, "square", 0.08); tone(55, 0.7, "sawtooth", 0.05, 0.05); }
   function prologue(i = 0) {
-    const p = GD.PROLOGUE_PANELS[i];
-    if (!p) { closeOverlay(); go(S.scene); return; }
-    openOverlay(`<div class="prologue" style="background-image:url('${asset(p.image)}')">
-      <div class="pro-band"><p class="pro-chapter">${p.chapter}</p><h2>${p.title}</h2><p>${p.text}</p>${p.caption ? `<p class="pro-caption">${p.caption}</p>` : ""}</div>
-      <div class="pro-actions"><button class="ghost-btn" id="pro-skip">跳過</button><button class="red-btn" id="pro-next">${i === GD.PROLOGUE_PANELS.length - 1 ? "進入美術館" : "繼續"}</button></div></div>`, "full");
+    const p = PROLOGUE[i];
+    if (!p) {
+      // 最後一格：漸暗＋遠處鐵門落鎖聲，再進入展廳
+      lockClunk();
+      const box = $("overlay-box").querySelector(".prologue");
+      if (box) box.classList.add("fade-out");
+      setTimeout(() => { closeOverlay(); go(S.scene); }, box ? 650 : 0);
+      return;
+    }
+    openOverlay(`<div class="prologue ${p.push ? "push" : ""}" style="background-image:url('${asset(p.image)}')">
+      <div class="pro-band"><p class="pro-chapter">${p.chapter}</p><h2>${p.title}</h2><p>${p.text}</p><p class="pro-caption">${p.caption}</p></div>
+      <div class="pro-actions"><button class="ghost-btn" id="pro-skip">跳過</button><button class="red-btn" id="pro-next">${i === PROLOGUE.length - 1 ? "進入展廳" : "繼續"}</button></div></div>`, "full");
+    rustle();
+    // 台詞延遲 0.45 秒浮現
+    setTimeout(() => { $("overlay-box").querySelector(".pro-caption")?.classList.add("show"); }, 450);
     $("pro-next").addEventListener("click", () => prologue(i + 1));
     $("pro-skip").addEventListener("click", () => prologue(99));
   }
