@@ -47,7 +47,7 @@ button { font-family: inherit; cursor: pointer; }
 @keyframes pulse { 50% { box-shadow: 0 0 16px var(--red-glow); } }
 
 /* 紅色敘事字條（毛筆刷色帶） */
-.narration { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); width: min(92vw, 900px); padding: 18px 48px; text-align: center; z-index: 6; cursor: pointer;
+.narration { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); width: min(92vw, 900px); padding: 18px 48px; text-align: center; z-index: 6; pointer-events: none;
   background: linear-gradient(90deg, transparent 0, var(--red-band) 10%, var(--red-band) 90%, transparent 100%);
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
@@ -220,3 +220,10 @@ body.shake .game { animation: shake-x .5s; }
 .slot-img + .slot-icon { visibility: hidden; }
 .inspect-img { display: block; width: 180px; height: 180px; object-fit: contain; margin: 0 auto 8px; filter: drop-shadow(0 0 14px var(--red-glow)); }
 .inspect-img + .inspect-icon { display: none; }
+
+/* 手機直放時提示橫放（不擋操作） */
+.rotate-tip { display: none; }
+@media (orientation: portrait) and (max-width: 700px) {
+  .rotate-tip { display: block; position: fixed; left: 0; right: 0; bottom: 100px; margin: 0; text-align: center; font-size: 15px; letter-spacing: .1em; color: var(--ink-dim); pointer-events: none; animation: pulse-text 2.4s infinite; }
+}
+@keyframes pulse-text { 50% { opacity: .45; } }

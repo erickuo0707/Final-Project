@@ -21,6 +21,14 @@
     uvtube: { name: "紫外線燈管", icon: "🟪", desc: "從修復室畫架上拆下的短燈管，發出幽暗的紫光。單獨拿著照不遠，得裝在什麼東西上。" },
     uvlight: { name: "紫外線手電筒", icon: "🔮", desc: "把紫外線燈管裝進手電筒，就能貼近照射畫面，看見清漆底下的東西。" },
   };
+  // 道具所有用途都用完就自動收起（回傳 true 代表已經派不上用場）
+  const RETIRE = {
+    keyring: () => flag("securityOpen") && flag("officeOpen"),
+    pencil: () => hasEv("E4"),
+    uvlight: () => hasEv("E5"),
+    flashlight: () => hasEv("E5"),
+    uvtube: () => hasEv("E5"),
+  };
   const RECIPES = [{ a: "flashlight", b: "uvtube", out: "uvlight", text: "把紫外線燈管旋進手電筒的燈頭——一束幽紫的光照了出來。" }];
 
   // ---------------- 狀態 ----------------
@@ -193,7 +201,7 @@
     if (S.selected === "keyring") {
       setFlag("officeOpen"); sfx.unlock();
       narrate("出庫單上是策展人的簽名。用鑰匙串上標著「策展」的那把，打開了辦公室的門。");
-      return render();
+      return go("curator_office");
     }
     deny(has("keyring") ? "門鎖著。鑰匙串上好像有一把標著「策展」……（選取鑰匙串再點門）" : "門鎖著。");
   }
@@ -269,7 +277,14 @@
   function deny(text) { sfx.deny(); narrate(text); $("narration").classList.add("deny"); }
 
   // ---------------- 介面：場景 ----------------
+  function retireItems() {
+    const gone = S.inventory.filter((i) => RETIRE[i] && RETIRE[i]());
+    if (!gone.length) return;
+    S.inventory = S.inventory.filter((i) => !gone.includes(i));
+    if (gone.includes(S.selected)) S.selected = null;
+  }
   function render() {
+    retireItems();
     const sc = SCENES[S.scene];
     $("scene-img").src = asset(sc.image);
     $("scene-img").alt = sc.name;
@@ -524,6 +539,7 @@
       c.restore();
     }
     function frame(now) {
+      if (!cv.isConnected) return; // 視窗已關閉，停止動畫
       const dt = now - last; last = now;
       if (!img.complete) return requestAnimationFrame(frame);
       ctx.drawImage(img, img.naturalWidth * src.x, img.naturalHeight * src.y, img.naturalWidth * src.w, img.naturalHeight * src.h, 0, 0, W, H);
@@ -796,7 +812,6 @@
   $("btn-hint").addEventListener("click", () => narrate("提示：" + nextObjective(), 5000));
   $("btn-court").addEventListener("click", () => court("ask"));
   $("btn-sound").addEventListener("click", () => { soundOn = !soundOn; $("btn-sound").classList.toggle("off", !soundOn); });
-  $("narration").addEventListener("click", () => $("narration").classList.add("hidden"));
   $("stage").addEventListener("click", () => { if (S.selected) { S.selected = null; renderInventory(); } });
 
   // 漂浮灰塵
