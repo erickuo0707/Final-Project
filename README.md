@@ -8,7 +8,9 @@
 
 手機或電腦瀏覽器直接打開即可遊玩，不需登入。想讓同學先自行推理，分享這個網址即可。
 
-**解謎版（v2，開發中）：** 在網址後加上 `/v2/`。參考《紙嫁衣》的道具驅動密室解謎，案件設定與原版相同，設計說明見 [`v2/DESIGN.md`](v2/DESIGN.md)。
+**解謎版（v2，開發中）：** https://final-project-git-v2-paper-bride-style-eric3.vercel.app/v2/
+
+參考《紙嫁衣》的道具驅動密室解謎，案件設定與原版相同，程式在 `v2-paper-bride-style` 分支，設計說明見 [`v2/DESIGN.md`](https://github.com/erickuo0707/Final-Project/blob/v2-paper-bride-style/v2/DESIGN.md)。
 
 ## 目標
 
