@@ -4,9 +4,9 @@
 
 ## 🎮 立即遊玩
 
-**遊戲網址：** https://final-project-git-main-eric3.vercel.app/
+**玩家版遊戲網址：** https://final-project-9tuuvk4omzuh8atrjnfxfs.streamlit.app/
 
-手機或電腦瀏覽器直接打開即可遊玩，不需登入。
+手機或電腦瀏覽器直接打開即可遊玩，不需登入。想讓同學先自行推理，分享這個網址即可。
 
 **解謎版（v2，開發中）：** 在網址後加上 `/v2/`。參考《紙嫁衣》的道具驅動密室解謎，案件設定與原版相同，設計說明見 [`v2/DESIGN.md`](v2/DESIGN.md)。
 
@@ -60,7 +60,7 @@ streamlit run app.py
 
 目前預設使用 `gemini-3.5-flash-lite`，每個玩家工作階段最多 8 次自由提問 AI 呼叫；同一個 Streamlit 程序每天最多 100 次。免費額度、可用模型與速率限制可能調整，請以 [Gemini API 官方定價頁](https://ai.google.dev/gemini-api/docs/pricing) 和 [模型清單](https://ai.google.dev/gemini-api/docs/models) 為準。啟用 Gemini 時，只會傳送自由輸入的問題、目前證人的公開設定和近期對話紀錄；不會傳送完整案件解答或其他玩家資料。免費層的資料處理方式可能與付費層不同，請勿輸入個人資料。
 
-## ⚡ Vercel 極速不休眠部署（推薦）
+## ⚡ Vercel 純網頁版（選擇性部署）
 
 本專案同時內建純網頁極速版（`index.html`、`web/`、`api/ask.js`、`vercel.json`），部署到 **Vercel** 可享免費全球 CDN、**永遠不休眠、打開不到 1 秒、所有場景與機關 0 延遲操作**，並搭載《紙嫁衣》風格全場景互動動畫與 Web Audio 合成音效（右上可隨時開關靜音）：
 
@@ -78,6 +78,6 @@ streamlit run app.py
 
 ## 專案狀態
 
-已完成視覺化互動版 MVP（同時支援 **Vercel 秒開不休眠純網頁版** 與 **Streamlit 版**）：包含「霧港館的第六個人」懸疑案件、四格漫畫序章、19 張專屬場景／漫畫／立繪／證物插圖、三層樓 6 區域《紙嫁衣》風格互動解謎探索（第一人稱走路過場、門口／樓梯熱區、微光塵埃、3D 翻頁實體書、Web Audio 合成音效與 6 大動態機關）、Colab A100 圖生影片 Notebook、五階段引導列、暗金色時間線推理白板、逐步提示、快捷追問、固定規則的法庭攻防，以及可選的 Gemini 對話。案件設定見 [`docs/PROJECT_BRIEF.md`](docs/PROJECT_BRIEF.md)，AI 程式助理規則見 [`AGENTS.md`](AGENTS.md)。
+已完成視覺化互動版 MVP；目前提供 **Streamlit 公開玩家入口**，另保留可自行部署的 **Vercel 純網頁版**。：包含「霧港館的第六個人」懸疑案件、四格漫畫序章、19 張專屬場景／漫畫／立繪／證物插圖、三層樓 6 區域《紙嫁衣》風格互動解謎探索（第一人稱走路過場、門口／樓梯熱區、微光塵埃、3D 翻頁實體書、Web Audio 合成音效與 6 大動態機關）、Colab A100 圖生影片 Notebook、五階段引導列、暗金色時間線推理白板、逐步提示、快捷追問、固定規則的法庭攻防，以及可選的 Gemini 對話。案件設定見 [`docs/PROJECT_BRIEF.md`](docs/PROJECT_BRIEF.md)，AI 程式助理規則見 [`AGENTS.md`](AGENTS.md)。
 
 
