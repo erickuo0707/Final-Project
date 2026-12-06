@@ -137,19 +137,19 @@ body.has-band-art .narration.deny p { color: #7d1416; }
 @keyframes pro-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes push-in { from { background-size: 100% auto; } to { background-size: 112% auto; } }
 .prologue::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, .7)); pointer-events: none; }
-.pro-band { position: absolute; z-index: 1; left: 50%; bottom: 3%; transform: translateX(-50%); width: min(92vw, 880px); padding: 20px 36px; text-align: left; line-height: 1.85;
+.pro-band { position: absolute; z-index: 1; left: 50%; bottom: 3%; transform: translateX(-50%); width: min(94vw, 1000px); padding: 24px 44px; text-align: left; line-height: 1.9;
   background: linear-gradient(180deg, rgba(28, 20, 16, .9), rgba(14, 10, 8, .92)); border-top: 1px solid rgba(201, 163, 90, .45); border-bottom: 1px solid rgba(201, 163, 90, .25); }
-body.has-band-art .pro-band { background: url("../assets/v2/ui_band.png") center / 100% 100% no-repeat; border: 0; padding: 30px 64px; color: #241510; }
+body.has-band-art .pro-band { background: url("../assets/v2/ui_band.png") center / 100% 100% no-repeat; border: 0; padding: 48px 104px 44px; color: #241510; }
 body.has-band-art .pro-band h2 { color: #241510; }
 body.has-band-art .pro-chapter { color: #7d1416; }
 body.has-band-art .pro-caption { color: #3a1a12; }
-.pro-band h2 { margin: 2px 0 6px; letter-spacing: .15em; font-size: clamp(20px, 2.4vw, 28px); }
-.pro-band p { margin: 4px 0; }
+.pro-band h2 { margin: 4px 0 14px; letter-spacing: .15em; font-size: clamp(20px, 2.3vw, 27px); }
+.pro-band p { margin: 6px 0; font-size: clamp(14px, 1.4vw, 17px); }
 .pro-chapter { margin: 0; color: #d9a0a2; letter-spacing: .2em; font-size: 14px; }
-.pro-caption { font-weight: bold; opacity: 0; transform: translateY(4px); transition: opacity .6s, transform .6s; }
+.pro-caption { margin-top: 14px !important; font-weight: bold; opacity: 0; transform: translateY(4px); transition: opacity .6s, transform .6s; }
 .pro-caption.show { opacity: 1; transform: none; }
 .pro-actions { position: absolute; z-index: 1; right: 3%; top: 4%; display: flex; gap: 12px; }
-@media (max-height: 500px) { .pro-band { bottom: 3%; padding: 12px 22px; line-height: 1.6; font-size: 14px; } body.has-band-art .pro-band { padding: 18px 40px; } }
+@media (max-height: 500px), (max-width: 700px) { .pro-band { bottom: 3%; padding: 14px 24px; line-height: 1.6; } .pro-band p { font-size: 13px; } body.has-band-art .pro-band, body.has-band-art .ending-page .pro-band { padding: 24px 44px; } }
 
 /* 法庭（視覺小說式） */
 .court2 { position: relative; width: 100%; height: 100%; overflow: hidden; background: center / cover no-repeat; }
@@ -202,7 +202,7 @@ body.has-band-art .vn-dialog { background: url("../assets/v2/ui_band.png") cente
 .log .vn-log { max-height: 60vh; overflow: auto; line-height: 1.75; }
 .log .user { color: var(--ink-dim); }
 .ending-page .pro-band p { margin: 6px 0; font-size: clamp(14px, 1.45vw, 17px); }
-body.has-band-art .ending-page .pro-band { padding: 44px 80px 40px; }
+body.has-band-art .ending-page .pro-band { padding: 50px 104px 46px; }
 .page-no { align-self: center; margin-right: 6px; color: var(--ink-dim); font-size: 13px; }
 @media (max-width: 900px), (max-height: 560px) {
   .court-side { top: auto; bottom: 150px; left: 104px; right: 10px; width: auto; max-height: 30vh; }
