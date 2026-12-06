@@ -16,7 +16,7 @@
     img.onload = () => { art[name] = img; onOk && onOk(img); };
     img.src = asset(`assets/v2/${name}.png`);
   }
-  ["closeup_reader", "closeup_stairs", "closeup_dock_door", "closeup_restoration_door", "closeup_ghost"].forEach((n) => loadArt(n));
+  ["icon_stairs_up", "icon_stairs_down", "icon_door", "icon_look", "closeup_dock_door", "closeup_restoration_door", "closeup_ghost", "closeup_box_contents", "closeup_patrol_map", "map_museum_cutaway", "ending_studio", "ending_dawn"].forEach((n) => loadArt(n));
   loadArt("ui_slot", () => document.body.classList.add("has-slot-art"));
   loadArt("ui_band", () => document.body.classList.add("has-band-art"));
   const evidenceById = Object.fromEntries(GD.EVIDENCE.map((e) => [e.id, e]));
@@ -100,10 +100,10 @@
       enter: () => { if (!flag("galleryIntro")) { setFlag("galleryIntro"); narrate("閉館後的 B 展廳。畫框裡是被調包的仿作，原畫不知去向。"); } },
       hotspots: [
         { id: "painting", x: 35, y: 26, w: 30, h: 38, label: "《海霧港灣》", act: actPainting },
-        { id: "keyring", x: 70, y: 66, w: 10, h: 8, label: "長椅下的反光", show: () => !flag("tookKeyring"),
+        { id: "keyring", item: true, x: 70, y: 66, w: 10, h: 8, label: "長椅下的反光", show: () => !flag("tookKeyring"),
           act: () => take("keyring", "tookKeyring", "長椅底下有一串鑰匙。大概是保全 19:05 衝去通報時掉的。") },
         { id: "reader", x: 85, y: 46, w: 7, h: 14, label: "門禁讀卡機",
-          act: () => closeup("closeup_reader", "讀卡機沒有被撬開的痕跡。閉館後要進來，只能刷合法的識別證——紀錄會傳到 1F 保全中控區。") },
+          act: () => narrate("讀卡機沒有被撬開的痕跡。閉館後要進來，只能刷合法的識別證——紀錄會傳到 1F 保全中控區。") },
         { id: "sensor", x: 60, y: 8, w: 22, h: 10, label: "軌道燈與感應器",
           act: () => narrate("夜間側光會以斜角打在畫框玻璃上。感應器沒有故障；若有人動過，紀錄只會留在中控台。") },
         { id: "toSecurity", x: 88, y: 32, w: 10, h: 40, label: "東側拱門 → 樓梯（1F 中控區）", exit: true, act: () => go("security") },
@@ -118,7 +118,7 @@
         { id: "terminal", x: 3, y: 50, w: 27, h: 28, label: "門禁監控主機", act: () => (hasEv("E1") ? showEvidence("E1", true) : openKeypad()) },
         { id: "alarm", x: 66, y: 36, w: 17, h: 24, label: "警報分區控制面板", act: () => (hasEv("E2") ? showEvidence("E2", true) : openAlarm()) },
         { id: "board", x: 36, y: 27, w: 29, h: 36, label: "巡邏平面圖",
-          act: () => { setFlag("sawPatrol"); narrate("巡邏路線：保全 19:05 才巡到 B 展廳。圖下方標著清潔員王冠宇當班的「B1 器材室」。"); } },
+          act: () => { setFlag("sawPatrol"); showPatrolMap(); } },
         { id: "drawer", x: 30, y: 78, w: 13, h: 18, label: "辦公桌抽屜", act: actDrawer },
         { id: "toDock", x: 0, y: 18, w: 6, h: 45, label: "鐵門 → 西側裝卸區", exit: true, act: actDockDoor },
         { id: "toB1", x: 44, y: 80, w: 20, h: 18, label: "樓梯 ↓ B1 器材室", exit: true, act: () => go("basement") },
@@ -129,9 +129,9 @@
       name: "B1 地下器材室",
       image: GD.SCENE_IMAGES?.basement || "assets/scene_basement.jpg",
       hotspots: [
-        { id: "flashlight", x: 58, y: 52, w: 8, h: 6, label: "桌上的手電筒", show: () => !flag("tookFlashlight"),
+        { id: "flashlight", item: true, x: 58, y: 52, w: 8, h: 6, label: "桌上的手電筒", show: () => !flag("tookFlashlight"),
           act: () => take("flashlight", "tookFlashlight", "拿起工作桌上的手電筒。") },
-        { id: "pencil", x: 72, y: 60, w: 8, h: 5, label: "桌上的鉛筆", show: () => !flag("tookPencil"),
+        { id: "pencil", item: true, x: 72, y: 60, w: 8, h: 5, label: "桌上的鉛筆", show: () => !flag("tookPencil"),
           act: () => take("pencil", "tookPencil", "一支削短的鉛筆。也許用得上。") },
         { id: "logbook", x: 60, y: 55, w: 18, h: 8, label: "清潔勤務簿", act: actLogbook },
         { id: "cart", x: 6, y: 50, w: 28, h: 40, label: "清潔推車",
@@ -157,7 +157,7 @@
       image: GD.SCENE_IMAGES?.restoration || "assets/scene_restoration.jpg",
       locked: () => !flag("restorationOpen"),
       hotspots: [
-        { id: "uvtube", x: 48, y: 37, w: 18, h: 6, label: "畫架上的紫外線燈管", show: () => !flag("tookUvtube"),
+        { id: "uvtube", item: true, x: 48, y: 37, w: 18, h: 6, label: "畫架上的紫外線燈管", show: () => !flag("tookUvtube"),
           act: () => take("uvtube", "tookUvtube", "旋下畫架燈臂上的紫外線短燈管。它太短了，得裝在別的燈具上才能用。") },
         { id: "easel", x: 37, y: 30, w: 26, h: 30, label: "畫架上的 R-07 仿作",
           act: () => narrate("畫架上是另一張《海霧港灣》臨摹。修復編號：R-07。少了原作那種說不出的「人氣」。") },
@@ -267,13 +267,12 @@
       }
     }
     const floorChanged = FLOOR[id] !== FLOOR[S.scene];
+    const order = ["B1", "1F", "2F"];
+    const dir = floorChanged ? (order.indexOf(FLOOR[id]) > order.indexOf(FLOOR[S.scene]) ? "up" : "down") : (pendingDir || "forward");
+    pendingDir = null;
     S.scene = id; S.selected = null;
-    if (floorChanged && art.closeup_stairs) {
-      const t = $("transition"); t.src = art.closeup_stairs.src;
-      t.classList.remove("go"); void t.offsetWidth; t.classList.add("go");
-    }
+    walk(dir, floorChanged);
     if (!S.scenesSeen.includes(id)) S.scenesSeen.push(id);
-    sfx.step();
     render();
     sc.enter && sc.enter();
   }
@@ -288,6 +287,16 @@
     clearTimeout(narrTimer);
     narrTimer = setTimeout(() => el.classList.add("hidden"), ms + text.length * 40);
     save();
+  }
+  // 走到下一個場景：畫面先暗下，再沿著行進方向推進到新房間，配腳步聲（上下樓梯步數較多）
+  let pendingDir = null;
+  function walk(dir, stairs) {
+    const steps = stairs ? 6 : 3;
+    for (let i = 0; i < steps; i++) tone(stairs ? 150 + (dir === "up" ? i * 12 : -i * 8) : 180, 0.07, "triangle", 0.05, i * 0.13);
+    const stage = $("stage");
+    stage.classList.remove("walk-forward", "walk-left", "walk-right", "walk-up", "walk-down");
+    void stage.offsetWidth;
+    stage.classList.add("walk-" + dir);
   }
   function deny(text) { sfx.deny(); narrate(text); $("narration").classList.add("deny"); }
   // 特寫：有美術圖就跳出特寫視窗，沒有就只顯示字條
@@ -317,15 +326,25 @@
     for (const h of ordered) {
       if (h.show && !h.show()) continue;
       const b = document.createElement("button");
-      b.className = "hotspot" + (h.exit ? " exit" : "");
+      const kind = h.exit ? "exit" : h.item ? "item" : "look";
+      b.className = "hotspot " + kind;
+      // 每個可互動的地方都放一個看得見的小圖示：出口用樓梯／門，小物件用放大鏡，可撿的道具閃一下光
+      let iconName = "icon_look", glyph = "◎";
       if (h.exit) {
-        const dir = h.label.includes("↓") ? "↓" : h.label.includes("↑") ? "↑" : h.x + h.w / 2 < 50 ? "←" : "→";
-        b.innerHTML = `<span class="exit-mark">${dir}</span>`;
+        const up = h.label.includes("↑"), down = h.label.includes("↓"), stairs = h.label.includes("樓梯") || up || down;
+        iconName = up ? "icon_stairs_up" : down ? "icon_stairs_down" : stairs ? (FLOOR[S.scene] === "2F" ? "icon_stairs_down" : "icon_stairs_up") : "icon_door";
+        glyph = up ? "↑" : down ? "↓" : h.x + h.w / 2 < 50 ? "←" : "→";
       }
+      if (h.item) b.innerHTML = `<span class="glint"></span>`;
+      else b.innerHTML = art[iconName] ? `<img class="spot-icon ${kind}" src="${art[iconName].src}" alt=""/>` : `<span class="spot-icon glyph ${kind}">${glyph}</span>`;
       b.style.left = h.x + "%"; b.style.top = h.y + "%"; b.style.width = h.w + "%"; b.style.height = h.h + "%";
       b.setAttribute("aria-label", h.label);
       b.dataset.label = h.label;
-      b.addEventListener("click", (ev) => { ev.stopPropagation(); h.act(); save(); });
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (h.exit) pendingDir = h.x + h.w / 2 < 35 ? "left" : h.x + h.w / 2 > 65 ? "right" : "forward";
+        h.act(); save();
+      });
       hs.appendChild(b);
     }
     renderInventory();
@@ -631,7 +650,20 @@
   }
   function showBoxContents() {
     const obj = GD.ENV_OBJECTS.find((o) => o.id === "OBJ_BRASS_BOX");
-    openOverlay(`<div class="inspect"><div class="inspect-icon">📜</div><h2 class="red-title">木匣裡的東西</h2><p>${obj.summary}</p>${closeBtn()}</div>`, "small");
+    const pic = art.closeup_box_contents
+      ? `<div class="pic-wrap"><img src="${art.closeup_box_contents.src}" alt=""/><span class="pic-tag" style="left:38%;top:58%">作者：沈景川（紅筆圈起）</span><span class="pic-tag" style="left:62%;top:28%">林月琴舊畫室</span></div>`
+      : `<div class="inspect-icon">📜</div>`;
+    openOverlay(`<div class="closeup"><h2 class="red-title">木匣裡的東西</h2>${pic}<p>${obj.summary}</p>${closeBtn()}</div>`, "wide");
+  }
+  function showPatrolMap() {
+    const text = "巡邏路線：保全 19:05 才巡到 B 展廳。圖下方標著清潔員王冠宇當班的「B1 器材室」。";
+    if (!art.closeup_patrol_map) return narrate(text);
+    openOverlay(`<div class="closeup"><h2 class="red-title">夜班巡邏平面圖</h2>
+      <div class="pic-wrap"><img src="${art.closeup_patrol_map.src}" alt=""/>
+        <span class="pic-tag" style="left:38%;top:16%">2F　B 展廳　19:05 才巡到</span>
+        <span class="pic-tag" style="left:50%;top:43%">1F　保全中控區</span>
+        <span class="pic-tag" style="left:50%;top:67%">B1　器材室　清潔員王冠宇當班</span></div>
+      <p>${text}</p>${closeBtn()}</div>`, "wide");
   }
 
   // ---------------- 卷宗、地圖、提示 ----------------
@@ -645,15 +677,35 @@
     openOverlay(`<div class="file"><h2 class="red-title">卷宗</h2><div class="file-grid">${cells}</div><h3>當晚時間軸</h3><ul class="timeline">${tl}</ul>${closeBtn()}</div>`, "wide");
     $("overlay-box").querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => showEvidence(b.dataset.ev, true)));
   }
+  // 館內地圖：美術館剖面圖，2 欄 × 3 層，中間一道樓梯；去過的房間顯示實景縮圖、可點擊前往
+  const MAP_LAYOUT = { "2F": ["gallery", "curator_office"], "1F": ["security", "loading_dock"], "B1": ["basement", "restoration"] };
+  // 若 Antigravity 的剖面圖存在，各房間在圖上的位置（百分比）
+  const MAP_ART_BOXES = {
+    gallery: [10, 15, 36, 23], curator_office: [54, 15, 36, 23],
+    security: [10, 42, 36, 23], loading_dock: [54, 42, 36, 23],
+    basement: [10, 69, 36, 25], restoration: [54, 69, 36, 25],
+  };
   function openMap() {
-    const rows = ["2F", "1F", "B1"].map((fl) => {
-      const cells = SCENE_ORDER.filter((id) => FLOOR[id] === fl).map((id) => {
-        const seen = S.scenesSeen.includes(id);
-        return seen ? `<button class="map-cell ${S.scene === id ? "here" : ""}" data-go="${id}">${SCENES[id].name}</button>` : `<div class="map-cell locked">？？？</div>`;
+    const room = (id) => {
+      const seen = S.scenesSeen.includes(id), here = S.scene === id;
+      const sc = SCENES[id];
+      return seen
+        ? `<button class="map-room ${here ? "here" : ""}" data-go="${id}" style="background-image:url('${asset(sc.image)}')"><span class="map-name">${sc.name.replace(/^(2F|1F|B1) /, "")}</span>${here ? `<span class="map-pin">你在這裡</span>` : ""}</button>`
+        : `<div class="map-room locked"><span class="map-name">？？？</span></div>`;
+    };
+    let body;
+    if (art.map_museum_cutaway) {
+      const spots = Object.entries(MAP_ART_BOXES).map(([id, [x, y, w, h]]) => {
+        const seen = S.scenesSeen.includes(id), here = S.scene === id;
+        return `<${seen ? "button" : "div"} class="map-spot ${seen ? "" : "locked"} ${here ? "here" : ""}" ${seen ? `data-go="${id}"` : ""} style="left:${x}%;top:${y}%;width:${w}%;height:${h}%">
+          <span class="map-name">${seen ? SCENES[id].name.replace(/^(2F|1F|B1) /, "") : "？？？"}</span>${here ? `<span class="map-pin">你在這裡</span>` : ""}</${seen ? "button" : "div"}>`;
       }).join("");
-      return `<div class="map-floor"><span class="floor">${fl}</span>${cells}</div>`;
-    }).join("");
-    openOverlay(`<div class="map"><h2 class="red-title">館內地圖</h2>${rows}<p class="hint-line">只能前往已經去過的地方。</p>${closeBtn()}</div>`, "small");
+      body = `<div class="map-art"><img src="${art.map_museum_cutaway.src}" alt="美術館剖面圖"/>${spots}</div>`;
+    } else {
+      const floors = ["2F", "1F", "B1"].map((fl) => `<div class="map-floor-row"><span class="map-floor-label">${fl}</span>${room(MAP_LAYOUT[fl][0])}<div class="map-stair"></div>${room(MAP_LAYOUT[fl][1])}</div>`).join("");
+      body = `<div class="map-building"><div class="map-roof"><span>市立霧港美術館</span></div>${floors}<div class="map-ground"></div></div>`;
+    }
+    openOverlay(`<div class="map"><h2 class="red-title">館內地圖</h2>${body}<p class="hint-line">點選去過的房間即可前往。</p>${closeBtn()}</div>`, "wide");
     $("overlay-box").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { closeOverlay(); go(b.dataset.go); }));
   }
   function nextObjective() {
@@ -676,40 +728,91 @@
   }
 
   // ---------------- 法庭（視覺小說式） ----------------
-  function court(tab = "ask", witnessId = "cleaner") {
-    S.phase = "court"; save();
-    const tabs = [["ask", "詢問證人"], ["challenge", "對質"], ["verdict", "結案"]]
-      .map(([k, l]) => `<button class="court-tab ${tab === k ? "on" : ""}" data-tab="${k}">${l}${k === "challenge" ? ` ${S.clues.length}/${GD.REQUIRED_CLUES.length}` : ""}</button>`).join("");
-    let body = "";
-    if (tab === "ask") body = courtAsk(witnessId);
-    if (tab === "challenge") body = courtChallenge();
-    if (tab === "verdict") body = courtVerdict();
-    openOverlay(`<div class="court" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')"><div class="court-inner"><div class="court-tabs">${tabs}<button class="ghost-btn" data-close>回到現場</button></div>${body}</div></div>`, "full");
-    const box = $("overlay-box");
-    box.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => court(b.dataset.tab, witnessId)));
-    if (tab === "ask") bindAsk(witnessId);
-    if (tab === "challenge") bindChallenge();
-    if (tab === "verdict") bindVerdict();
+  // 版面：法庭背景＋中央證人大立繪＋底部舊紙對話框；左側切換證人，右側為提問或證物欄
+  let courtTab = "ask", courtWitness = "cleaner", pick = { stmt: null }, verdictPick = { suspect: null, reason: null };
+  let courtLine = null; // 對話框目前顯示的那句 { who, text, tone }
+  function court(tab = courtTab, witnessId = courtWitness) {
+    S.phase = "court"; courtTab = tab; courtWitness = witnessId; save();
+    if (tab === "verdict" && S.ending) return ending(0);
+    const w = GD.WITNESSES[witnessId];
+    const tabs = [["ask", "詢問證人"], ["challenge", `對質 ${S.clues.length}/${GD.REQUIRED_CLUES.length}`], ["verdict", "結案"]]
+      .map(([k, l]) => `<button class="court-tab ${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("");
+    let side = "", line = courtLine, center = "";
+    if (tab === "ask") {
+      const quick = w.sample_questions.filter(([, req]) => !req || hasEv(req)).map(([q]) => `<button class="quick" data-q="${escapeHtml(q)}">${q}</button>`).join("");
+      side = `<div class="court-side"><p class="side-title">提問</p>${quick}
+        <form class="ask-form" id="ask-form"><input id="ask-input" maxlength="120" placeholder="自己問${w.name}……" autocomplete="off"/><button class="red-btn">問</button></form>
+        <button class="ghost-btn log-btn" id="log-btn">對話紀錄（${S.chat[witnessId].length}）</button></div>`;
+      if (!line || line.wid !== witnessId) {
+        const last = [...S.chat[witnessId]].reverse().find((m) => m.role === "assistant");
+        line = { wid: witnessId, who: w.name, text: last ? last.text : `「${w.statement}」` };
+      }
+      center = portraitStage(witnessId);
+    }
+    if (tab === "challenge") {
+      const stmts = Object.entries(GD.STATEMENTS).map(([id, st]) => `<button class="testimony ${pick.stmt === id ? "on" : ""}" data-s="${id}"><span class="t-name">${st.witness_name}</span>「${st.text}」</button>`).join("");
+      side = `<div class="court-side"><p class="side-title">證言（選一段質疑）</p>${stmts}</div>`;
+      const sw = pick.stmt ? GD.STATEMENTS[pick.stmt].witness_id : witnessId;
+      center = portraitStage(sw);
+      if (!line || line.mode !== "challenge") line = { mode: "challenge", who: "審判長", text: pick.stmt ? "請出示能推翻這段證言的證物。" : `辯方，請指出證言與證物的矛盾。（還需 ${GD.REQUIRED_CLUES.length - S.clues.length} 組）` };
+    }
+    if (tab === "verdict") {
+      const ready = GD.REQUIRED_CLUES.every((c) => S.clues.includes(c));
+      if (!ready) {
+        line = { who: "審判長", text: `還不能結案：先在「對質」揭穿 ${GD.REQUIRED_CLUES.length} 組矛盾（目前 ${S.clues.length}）。` };
+        center = `<div class="judge-mark">⚖</div>`;
+      } else {
+        const sus = Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="accuse ${verdictPick.suspect === id ? "on" : ""}" data-sus="${id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("");
+        const rs = Object.entries(GD.FINAL_REASONS).map(([id, t]) => `<button class="testimony ${verdictPick.reason === id ? "on" : ""}" data-r="${id}">${t}</button>`).join("");
+        center = `<div class="accuse-row">${sus}</div>`;
+        side = `<div class="court-side"><p class="side-title">支持指控的證據鏈</p>${rs}<button class="red-btn" id="verdict-go" ${verdictPick.suspect && verdictPick.reason ? "" : "disabled"}>請審判長裁決</button></div>`;
+        line = { who: "審判長", text: "辯方，請指出把《海霧港灣》移出館外的人，並說明你的證據鏈。" };
+      }
+    }
+    const tray = tab === "challenge"
+      ? `<div class="ev-tray">${GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) => `<button class="ev-slot" data-e="${e.id}" ${pick.stmt ? "" : "disabled"} title="${e.title}"><img src="${asset(e.image)}" alt=""/><span>${e.id}</span></button>`).join("")}</div>` : "";
+    const switcher = tab === "ask" ? `<div class="w-switch">${Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="w-chip ${id === witnessId ? "on" : ""}" data-w="${id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("")}</div>` : "";
+    openOverlay(`
+      <div class="court2" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')">
+        <div class="court-top">${tabs}<button class="ghost-btn" data-close>回到現場</button></div>
+        ${switcher}
+        <div class="court-center">${center}</div>
+        ${side}
+        <div class="vn-dialog ${line.tone || ""}"><span class="vn-plate">${line.who}</span><p>${escapeHtml(line.text)}</p></div>
+        ${tray}
+      </div>`, "full");
+    courtLine = line;
+    bindCourt(tab, witnessId);
   }
-  function courtAsk(wid) {
+  function portraitStage(wid) {
     const w = GD.WITNESSES[wid];
-    const portraits = Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="portrait ${id === wid ? "on" : ""}" data-w="${id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("");
-    const log = S.chat[wid].map((m) => `<p class="${m.role}">${m.role === "user" ? "你" : w.name}：${escapeHtml(m.text)}</p>`).join("") || `<p class="assistant">${w.name}：「${w.statement}」</p>`;
-    const quick = w.sample_questions.filter(([, req]) => !req || hasEv(req)).map(([q]) => `<button class="quick" data-q="${escapeHtml(q)}">${q}</button>`).join("");
-    return `<div class="portraits">${portraits}</div>
-      <div class="vn-box"><img class="vn-face" src="${asset(w.image)}" alt=""/><div class="vn-text"><p class="vn-name">${w.name}・${w.role}</p><div class="vn-log" id="vn-log">${log}</div></div></div>
-      <div class="quicks">${quick}</div>
-      <form class="ask-form" id="ask-form"><input id="ask-input" maxlength="120" placeholder="向${w.name}提問……" autocomplete="off"/><button class="red-btn">提問</button></form>`;
+    return `<div class="stand"><img src="${asset(w.image)}" alt="${w.name}"/><span class="stand-name">${w.name}<small>${w.role}</small></span></div>`;
   }
-  function bindAsk(wid) {
+  function bindCourt(tab, wid) {
     const box = $("overlay-box");
-    box.querySelectorAll("[data-w]").forEach((b) => b.addEventListener("click", () => court("ask", b.dataset.w)));
+    box.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { courtLine = null; court(b.dataset.tab, wid); }));
+    box.querySelectorAll("[data-w]").forEach((b) => b.addEventListener("click", () => { courtLine = null; court("ask", b.dataset.w); }));
     box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => ask(wid, b.dataset.q)));
-    $("ask-form").addEventListener("submit", (e) => { e.preventDefault(); const q = $("ask-input").value.trim(); if (q) ask(wid, q); });
-    const lg = $("vn-log"); lg.scrollTop = lg.scrollHeight;
+    $("ask-form")?.addEventListener("submit", (e) => { e.preventDefault(); const q = $("ask-input").value.trim(); if (q) ask(wid, q); });
+    $("log-btn")?.addEventListener("click", () => showLog(wid));
+    box.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => { pick.stmt = b.dataset.s; courtLine = null; court("challenge"); }));
+    box.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", () => present(b.dataset.e)));
+    box.querySelectorAll("[data-sus]").forEach((b) => b.addEventListener("click", () => { verdictPick.suspect = b.dataset.sus; court("verdict"); }));
+    box.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => { verdictPick.reason = b.dataset.r; court("verdict"); }));
+    $("verdict-go")?.addEventListener("click", () => {
+      const ok = verdictPick.suspect === GD.CULPRIT_ID && verdictPick.reason === GD.CORRECT_REASON_ID;
+      S.ending = { ok }; save(); ok ? sfx.evidence() : sfx.deny(); ending(0);
+    });
+  }
+  function showLog(wid) {
+    const w = GD.WITNESSES[wid];
+    const log = S.chat[wid].map((m) => `<p class="${m.role}">${m.role === "user" ? "你" : w.name}：${escapeHtml(m.text)}</p>`).join("") || "<p>還沒有對話。</p>";
+    openOverlay(`<div class="log"><h2 class="red-title">與${w.name}的對話</h2><div class="vn-log">${log}</div><button class="ghost-btn close-ov" id="log-back">返回</button></div>`, "small");
+    $("log-back").addEventListener("click", () => court("ask", wid));
   }
   async function ask(wid, q) {
     S.chat[wid].push({ role: "user", text: q });
+    courtLine = { wid, who: "你", text: q };
     court("ask", wid);
     let reply = null;
     if (S.aiCalls < GD.MAX_AI_CALLS_PER_SESSION) {
@@ -721,7 +824,9 @@
         reply = j.reply;
       } catch (e) { reply = null; }
     }
-    S.chat[wid].push({ role: "assistant", text: reply || fallbackReply(wid, q) });
+    const text = reply || fallbackReply(wid, q);
+    S.chat[wid].push({ role: "assistant", text });
+    courtLine = { wid, who: GD.WITNESSES[wid].name, text };
     court("ask", wid);
   }
   function fallbackReply(wid, q) {
@@ -738,83 +843,68 @@
     const pool = freshPool.length ? freshPool : cand;
     return pool[Math.floor(Math.random() * pool.length)];
   }
-
-  let pick = { stmt: null };
-  function courtChallenge() {
-    const stmts = Object.entries(GD.STATEMENTS).map(([id, s]) => `<button class="stmt ${pick.stmt === id ? "on" : ""}" data-s="${id}"><b>${s.witness_name}</b>「${s.text}」</button>`).join("");
-    const evs = GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) => `<button class="ev-pick" data-e="${e.id}" ${pick.stmt ? "" : "disabled"}><img src="${asset(e.image)}" alt=""/><span>${e.id} ${e.title}</span></button>`).join("");
-    const found = S.clues.map((c) => {
-      const entry = Object.values(GD.CORRECT_CHALLENGES).find((x) => x.clue_id === c);
-      return `<li>${entry.summary}</li>`;
-    }).join("");
-    return `<p class="court-guide">先選一段證詞，再出示能推翻它的證物。（找出 ${GD.REQUIRED_CLUES.length} 組矛盾）</p>
-      <div class="stmts">${stmts}</div><div class="ev-row">${evs}</div>
-      <div id="court-msg" class="court-msg"></div>
-      ${found ? `<ul class="found">${found}</ul>` : ""}`;
-  }
-  function bindChallenge() {
-    const box = $("overlay-box");
-    box.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => { pick.stmt = b.dataset.s; court("challenge"); }));
-    box.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", () => {
-      const key = `${pick.stmt}|${b.dataset.e}`;
-      const hit = GD.CORRECT_CHALLENGES[key];
-      if (hit && !S.clues.includes(hit.clue_id)) {
-        S.clues.push(hit.clue_id); pick.stmt = null; sfx.objection(); objection();
-        setTimeout(() => { court("challenge"); $("court-msg").innerHTML = `<p class="ok">${hit.fallback_reaction}</p>`; }, 900);
-      } else if (hit) {
-        $("court-msg").innerHTML = `<p>這組矛盾已經指出過了。</p>`;
-      } else {
-        S.wrong++; sfx.deny();
-        $("court-msg").innerHTML = `<p class="err">「異議駁回。」${courtHint()}</p>`;
-      }
-      save();
-    }));
+  function present(evId) {
+    const hit = GD.CORRECT_CHALLENGES[`${pick.stmt}|${evId}`];
+    if (hit && !S.clues.includes(hit.clue_id)) {
+      S.clues.push(hit.clue_id); const wid = GD.STATEMENTS[pick.stmt].witness_id; pick.stmt = null;
+      sfx.objection(); objection(); save();
+      setTimeout(() => {
+        courtLine = { mode: "challenge", who: GD.WITNESSES[wid].name, text: hit.fallback_reaction, tone: "hit" };
+        court("challenge", wid);
+      }, 900);
+    } else if (hit) {
+      courtLine = { mode: "challenge", who: "審判長", text: "這組矛盾已經指出過了。" }; court("challenge");
+    } else {
+      S.wrong++; sfx.deny(); save();
+      courtLine = { mode: "challenge", who: "審判長", text: "異議駁回。" + courtHint(), tone: "miss" };
+      court("challenge");
+    }
   }
   function courtHint() {
     const lv = Math.min(S.wrong, GD.MAX_COURT_HINT_LEVEL);
     const remaining = Object.entries(GD.CORRECT_CHALLENGES).filter(([, v]) => !S.clues.includes(v.clue_id));
     if (!remaining.length) return "";
     const [key] = remaining[0]; const [stmt, ev] = key.split("|");
-    if (lv <= 1) return "提示：找一句和「紀錄上的時間」互相衝突的證詞。";
+    if (lv <= 1) return "提示：找一句和「紀錄上的時間」互相衝突的證言。";
     if (lv === 2) return `提示：注意${GD.STATEMENTS[stmt].witness_name}的說法。`;
-    return `提示：${GD.STATEMENTS[stmt].witness_name}的證詞，可以用 ${ev} 推翻。`;
+    return `提示：${GD.STATEMENTS[stmt].witness_name}的證言，可以用 ${ev} 推翻。`;
   }
   function objection() {
     const o = document.createElement("div"); o.className = "objection"; o.textContent = "異議！";
     document.body.appendChild(o); setTimeout(() => o.remove(), 1100);
   }
-  let verdictPick = { suspect: null, reason: null };
-  function courtVerdict() {
-    if (S.ending) return endingHtml();
-    const ready = GD.REQUIRED_CLUES.every((c) => S.clues.includes(c));
-    if (!ready) return `<p class="court-guide">還不能結案：先在「對質」揭穿 ${GD.REQUIRED_CLUES.length} 組矛盾（目前 ${S.clues.length}）。</p>`;
-    const sus = Object.entries(GD.WITNESSES).map(([id, w]) => `<button class="portrait ${verdictPick.suspect === id ? "on" : ""}" data-sus="${id}"><img src="${asset(w.image)}" alt=""/><span>${w.name}</span></button>`).join("");
-    const rs = Object.entries(GD.FINAL_REASONS).map(([id, t]) => `<button class="stmt ${verdictPick.reason === id ? "on" : ""}" data-r="${id}">${t}</button>`).join("");
-    return `<p class="court-guide">1. 指出把原畫移出館外的人</p><div class="portraits">${sus}</div>
-      <p class="court-guide">2. 選出最完整的證據鏈</p><div class="stmts">${rs}</div>
-      <button class="red-btn" id="verdict-go" ${verdictPick.suspect && verdictPick.reason ? "" : "disabled"}>請法官裁決</button>`;
-  }
-  function bindVerdict() {
-    const box = $("overlay-box");
-    box.querySelectorAll("[data-sus]").forEach((b) => b.addEventListener("click", () => { verdictPick.suspect = b.dataset.sus; court("verdict"); }));
-    box.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => { verdictPick.reason = b.dataset.r; court("verdict"); }));
-    $("verdict-go")?.addEventListener("click", () => {
-      const ok = verdictPick.suspect === GD.CULPRIT_ID && verdictPick.reason === GD.CORRECT_REASON_ID;
-      S.ending = { ok }; save(); ok ? sfx.evidence() : sfx.deny(); court("verdict");
-    });
+
+  // ---------------- 結局（分頁敘事） ----------------
+  function ending(i) {
+    const pages = S.ending.ok ? goodEnding() : [{ image: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "判決", title: "有罪",
+      text: "你的指控說服不了審判長。王冠宇被判有罪……玻璃裡的那個人，仍被鎖在畫框裡。", last: "retry" }];
+    const p = pages[i];
+    const img = p.art ? (art[p.art] ? art[p.art].src : asset(p.fallback)) : asset(p.image);
+    const btns = p.last === "retry" ? `<button class="red-btn" id="retry">重新推理</button>`
+      : p.last === "restart" ? `<button class="ghost-btn" id="restart">重新開始</button>`
+      : `<button class="red-btn" id="end-next">繼續</button>`;
+    openOverlay(`<div class="prologue ending-page" style="background-image:url('${img}')">
+      <div class="pro-band"><p class="pro-chapter">${p.kicker}</p><h2>${p.title}</h2>${p.text.split("\n").map((t) => `<p>${t}</p>`).join("")}</div>
+      <div class="pro-actions"><span class="page-no">${i + 1} / ${pages.length}</span>${btns}</div></div>`, "full");
+    $("end-next")?.addEventListener("click", () => ending(i + 1));
     $("retry")?.addEventListener("click", () => { S.ending = null; verdictPick = { suspect: null, reason: null }; save(); court("verdict"); });
     $("restart")?.addEventListener("click", () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); });
+    rustle();
   }
-  function endingHtml() {
-    if (S.ending.ok) {
-      const box = GD.ENV_OBJECTS.find((o) => o.id === "OBJ_BRASS_BOX");
-      return `<div class="ending good"><h2 class="red-title big">無罪</h2>
-        <p>法官宣判王冠宇無罪。門禁與警報紀錄證明林書妍在旁路期間進入展廳；複寫聯的壓痕指向林月琴舊畫室；紫外線下的人影與署名，說明了一切的起點。</p>
-        <p>${flag("boxOpen") ? box.summary : "（策展人辦公室的黃銅木匣裡，或許還藏著她的動機。）"}</p>
-        <p class="small">玻璃裡的「第六個人」，從來不是鬼——是被刮掉名字的畫家，一直站在畫裡。</p>
-        <button class="ghost-btn" id="restart">重新開始</button></div>`;
-    }
-    return `<div class="ending bad"><h2 class="red-title big">有罪</h2><p>你的指控說服不了法官。王冠宇被判有罪……真相仍被鎖在畫框裡。</p><button class="red-btn" id="retry">重新推理</button></div>`;
+  function goodEnding() {
+    const box = GD.ENV_OBJECTS.find((o) => o.id === "OBJ_BRASS_BOX");
+    return [
+      { image: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "判決", title: "無罪",
+        text: "審判長宣判：被告王冠宇無罪。\n移走《海霧港灣》的人，是策展人林書妍。" },
+      { image: GD.SCENE_IMAGES?.museum || "assets/scene_museum.jpg", kicker: "真相重建", title: "那一晚的十五分鐘",
+        text: "18:41，林書妍用策展人專用的管理帳號，把 B 展廳的感應器切成旁路。\n18:42，她刷卡走進展廳。夜間側光同時亮起——玻璃裡浮出的第六道人影，只是光照在原作清漆下的隱藏人像。\n她把原作換成修復室編號 R-07 的仿作。18:54 警報恢復，18:56，一只標著「器材退庫」的恆溫箱由她簽核，從西側裝卸區出館。" },
+      { art: "closeup_box_contents", fallback: GD.SCENE_IMAGES?.curator_office || "assets/scene_curator_office.jpg", kicker: "動機", title: "被刮掉的名字",
+        text: `原作清漆下藏著一名女子，旁邊是被覆蓋的署名「林月琴」——林書妍的外祖母。館藏卡與明早的拍賣目錄，卻只列了畫家沈景川。\n${flag("boxOpen") ? box.summary : "董事會否決了補列共同創作者。她選擇在目錄公開之前，把畫帶走。"}` },
+      { art: "ending_dawn", fallback: "assets/prologue_3.jpg", kicker: "其他人", title: "天亮之後",
+        text: "夜班保全陳建中承認，他以為旁路是例行檢修，沒有追問、也沒有如實回報——這是他的失職。\n王冠宇走出法院。他在勤務簿上畫下的「第六個人」，從頭到尾都是真的。" },
+      { art: "ending_studio", fallback: "assets/prologue_4.jpg", kicker: "尾聲", title: "第六個人",
+        text: "複寫聯上的地址，指向林月琴的舊畫室。\n玻璃裡的「第六個人」，從來不是鬼——是被刮掉名字的畫家，一直站在畫裡。", last: "restart" },
+    ];
   }
 
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
