@@ -906,8 +906,9 @@
       : `<button class="red-btn" id="end-next">繼續</button>`;
     openOverlay(`<div class="prologue ending-page" style="background-image:url('${img}')">
       <div class="pro-band"><p class="pro-chapter">${p.kicker}</p><h2>${p.title}</h2>${p.text.split("\n").map((t) => `<p>${t}</p>`).join("")}</div>
-      <div class="pro-actions"><span class="page-no">${i + 1} / ${pages.length}</span>${btns}</div></div>`, "full");
+      <div class="pro-actions"><span class="page-no">${i + 1} / ${pages.length}</span>${i > 0 ? `<button class="ghost-btn" id="end-prev">上一張</button>` : ""}${btns}</div></div>`, "full");
     $("end-next")?.addEventListener("click", () => ending(i + 1));
+    $("end-prev")?.addEventListener("click", () => ending(i - 1));
     $("retry")?.addEventListener("click", () => { S.ending = null; verdictPick = { suspect: null, reason: null }; save(); court("verdict"); });
     $("restart")?.addEventListener("click", () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); });
     rustle();
@@ -959,12 +960,13 @@
     }
     openOverlay(`<div class="prologue ${p.push ? "push" : ""}" style="background-image:url('${asset(p.image)}')">
       <div class="pro-band"><p class="pro-chapter">${p.chapter}</p><h2>${p.title}</h2><p>${p.text}</p><p class="pro-caption">${p.caption}</p></div>
-      <div class="pro-actions"><button class="ghost-btn" id="pro-skip">跳過</button><button class="red-btn" id="pro-next">${i === PROLOGUE.length - 1 ? "進入展廳" : "繼續"}</button></div></div>`, "full");
+      <div class="pro-actions"><span class="page-no">${i + 1} / ${PROLOGUE.length}</span><button class="ghost-btn" id="pro-skip">跳過</button>${i > 0 ? `<button class="ghost-btn" id="pro-prev">上一張</button>` : ""}<button class="red-btn" id="pro-next">${i === PROLOGUE.length - 1 ? "進入展廳" : "繼續"}</button></div></div>`, "full");
     rustle();
     // 台詞延遲 0.45 秒浮現
     setTimeout(() => { $("overlay-box").querySelector(".pro-caption")?.classList.add("show"); }, 450);
     $("pro-next").addEventListener("click", () => prologue(i + 1));
     $("pro-skip").addEventListener("click", () => prologue(99));
+    $("pro-prev")?.addEventListener("click", () => prologue(i - 1));
   }
 
   // ---------------- 啟動 ----------------
