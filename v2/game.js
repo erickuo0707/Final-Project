@@ -9,6 +9,16 @@
   const SAVE_KEY = "fogharbor_v2_save";
   const asset = (p) => "../" + p;
   const $ = (id) => document.getElementById(id);
+  // Antigravity 生成的美術放在 assets/v2/；檔案存在才使用，不存在就退回純程式畫面
+  const art = {};
+  function loadArt(name, onOk) {
+    const img = new Image();
+    img.onload = () => { art[name] = img; onOk && onOk(img); };
+    img.src = asset(`assets/v2/${name}.png`);
+  }
+  ["closeup_reader", "closeup_stairs", "closeup_dock_door", "closeup_restoration_door", "closeup_ghost"].forEach((n) => loadArt(n));
+  loadArt("ui_slot", () => document.body.classList.add("has-slot-art"));
+  loadArt("ui_band", () => document.body.classList.add("has-band-art"));
   const evidenceById = Object.fromEntries(GD.EVIDENCE.map((e) => [e.id, e]));
 
   // ---------------- 道具 ----------------
@@ -93,7 +103,7 @@
         { id: "keyring", x: 70, y: 66, w: 10, h: 8, label: "長椅下的反光", show: () => !flag("tookKeyring"),
           act: () => take("keyring", "tookKeyring", "長椅底下有一串鑰匙。大概是保全 19:05 衝去通報時掉的。") },
         { id: "reader", x: 85, y: 46, w: 7, h: 14, label: "門禁讀卡機",
-          act: () => narrate("讀卡機沒有被撬開的痕跡。閉館後要進來，只能刷合法的識別證——紀錄會傳到 1F 保全中控區。") },
+          act: () => closeup("closeup_reader", "讀卡機沒有被撬開的痕跡。閉館後要進來，只能刷合法的識別證——紀錄會傳到 1F 保全中控區。") },
         { id: "sensor", x: 60, y: 8, w: 22, h: 10, label: "軌道燈與感應器",
           act: () => narrate("夜間側光會以斜角打在畫框玻璃上。感應器沒有故障；若有人動過，紀錄只會留在中控台。") },
         { id: "toSecurity", x: 88, y: 32, w: 10, h: 40, label: "東側拱門 → 樓梯（1F 中控區）", exit: true, act: () => go("security") },
@@ -217,7 +227,7 @@
       narrate("刷卡——鐵門的綠燈亮起。");
       return go("loading_dock");
     }
-    deny(has("dockcard") ? "門旁有感應器。（選取門禁卡再點門）" : "厚重的鐵門，旁邊是刷卡感應器。");
+    closeup("closeup_dock_door", has("dockcard") ? "門旁有感應器。（選取門禁卡再點門）" : "厚重的鐵門，旁邊是刷卡感應器。", true);
   }
   function actLogbook() {
     if (!hasEv("E3")) { addEvidence("E3"); setFlag("knowCode"); return; }
@@ -230,7 +240,7 @@
       narrate("鑰匙牌上的編號和門牌一致：R-07。門開了。");
       return go("restoration");
     }
-    deny(has("restokey") ? "走廊盡頭是一扇標著「R-07」的門。（選取鑰匙牌再點門）" : "走廊盡頭的門標著「修復室 R-07」，上了鎖。");
+    closeup("closeup_restoration_door", has("restokey") ? "走廊盡頭是一扇標著「R-07」的門。（選取鑰匙牌再點門）" : "走廊盡頭的門標著「修復室 R-07」，上了鎖。", true);
   }
   function actManifest() {
     if (hasEv("E4")) return showEvidence("E4", true);
@@ -251,12 +261,17 @@
         setFlag("securityOpen"); sfx.unlock();
         narrate("用鑰匙串上標著「中控」的鑰匙，打開了保全中控區。");
       } else if (id === "security") {
-        return deny(has("keyring") ? "中控區的門鎖著。（選取鑰匙串再點拱門）" : "樓下的保全中控區上了鎖。得先找到鑰匙。");
+        return closeup("closeup_stairs", has("keyring") ? "樓梯通往 1F 中控區，但中控區的門鎖著。（選取鑰匙串再點拱門）" : "樓梯通往樓下的保全中控區，門上了鎖。得先找到鑰匙。", true);
       } else {
         return deny("這裡還進不去。");
       }
     }
+    const floorChanged = FLOOR[id] !== FLOOR[S.scene];
     S.scene = id; S.selected = null;
+    if (floorChanged && art.closeup_stairs) {
+      const t = $("transition"); t.src = art.closeup_stairs.src;
+      t.classList.remove("go"); void t.offsetWidth; t.classList.add("go");
+    }
     if (!S.scenesSeen.includes(id)) S.scenesSeen.push(id);
     sfx.step();
     render();
@@ -275,6 +290,12 @@
     save();
   }
   function deny(text) { sfx.deny(); narrate(text); $("narration").classList.add("deny"); }
+  // 特寫：有美術圖就跳出特寫視窗，沒有就只顯示字條
+  function closeup(name, text, isDeny = false) {
+    if (!art[name]) return isDeny ? deny(text) : narrate(text);
+    if (isDeny) sfx.deny();
+    openOverlay(`<div class="closeup"><img src="${art[name].src}" alt=""/><p>${text}</p>${closeBtn()}</div>`, "wide");
+  }
 
   // ---------------- 介面：場景 ----------------
   function retireItems() {
@@ -297,6 +318,10 @@
       if (h.show && !h.show()) continue;
       const b = document.createElement("button");
       b.className = "hotspot" + (h.exit ? " exit" : "");
+      if (h.exit) {
+        const dir = h.label.includes("↓") ? "↓" : h.label.includes("↑") ? "↑" : h.x + h.w / 2 < 50 ? "←" : "→";
+        b.innerHTML = `<span class="exit-mark">${dir}</span>`;
+      }
       b.style.left = h.x + "%"; b.style.top = h.y + "%"; b.style.width = h.w + "%"; b.style.height = h.h + "%";
       b.setAttribute("aria-label", h.label);
       b.dataset.label = h.label;
@@ -527,6 +552,13 @@
     ];
     let mx = -999, my = -999, last = performance.now(), finished = false;
     function hidden(c, alpha = 1) {
+      if (art.closeup_ghost) {
+        const g = art.closeup_ghost, h = H * 0.62, w = h * g.naturalWidth / g.naturalHeight;
+        c.save(); c.globalAlpha = alpha * 0.9; c.globalCompositeOperation = "screen"; c.drawImage(g, W * 0.42 - w / 2, H * 0.52 - h * 0.45, w, h); c.restore();
+        c.save(); c.globalAlpha = alpha; c.shadowColor = "rgba(190,140,255,0.9)"; c.shadowBlur = 12;
+        c.fillStyle = "rgba(225,200,255,0.85)"; c.font = "italic bold 30px serif"; c.fillText("林月琴", W * 0.72, H * 0.86); c.restore();
+        return;
+      }
       // 女子輪廓：半透明、帶光暈，像是浮在清漆底下
       c.save(); c.globalAlpha = alpha; c.filter = "blur(3px)"; c.shadowColor = "rgba(190,140,255,0.9)"; c.shadowBlur = 24;
       c.translate(W * 0.42, H * 0.52); c.fillStyle = "rgba(205,175,255,0.42)";
