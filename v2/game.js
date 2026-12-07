@@ -413,7 +413,7 @@
   function showEvidence(id, again) {
     const e = evidenceById[id];
     openOverlay(`
-      <div class="evidence-card">
+      <div class="evidence-card ${again ? "" : "fresh"}">
         <p class="kicker">${again ? "卷宗" : "獲得證物"}・${e.id}</p>
         <h2 class="red-title">${e.title}</h2>
         <img src="${asset(e.image)}" alt="${e.title}" />

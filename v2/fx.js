@@ -5,12 +5,13 @@
   // 每個場景的素材：assets/v2/fx/scene_<key>_depth.png（必要）、_light_mask.png（必要）、_screen_mask.png（選用：玻璃或螢幕）
   // 某場景缺素材時，該場景維持原本 2D 圖。
   const CONF = {
-    gallery:        { key: "museum",         screen: "scene_museum_glass_mask.png", fog: .28, fogCol: [.42, .46, .52], sheen: 1, ghost: 1 },
-    security:       { key: "security",       fog: .14, fogCol: [.30, .38, .40], scan: 1 },
-    basement:       { key: "basement",       fog: .40, fogCol: [.34, .38, .36] },
-    loading_dock:   { key: "loading_dock",   fog: .30, fogCol: [.36, .42, .46] },
-    restoration:    { key: "restoration",    fog: .18, fogCol: [.46, .42, .36], sheen: 1 },
-    curator_office: { key: "curator_office", fog: .16, fogCol: [.40, .34, .30], scan: 1 },
+    // lamp：飛蛾繞的燈（圖上 0–1 座標）；wind：霧飄動速度；rain：窗戶外下雨與閃電
+    gallery:        { key: "museum",         screen: "scene_museum_glass_mask.png", fog: .28, fogCol: [.42, .46, .52], sheen: 1, ghost: 1, lamp: [.5, .1] },
+    security:       { key: "security",       fog: .14, fogCol: [.30, .38, .40], scan: 1, lamp: [.5, .1] },
+    basement:       { key: "basement",       fog: .40, fogCol: [.34, .38, .36], lamp: [.755, .36], wind: [.008, .004] },
+    loading_dock:   { key: "loading_dock",   fog: .34, fogCol: [.36, .42, .46], lamp: [.29, .34], wind: [-.09, .006] },
+    restoration:    { key: "restoration",    fog: .18, fogCol: [.46, .42, .36], sheen: 1, lamp: [.5, .14] },
+    curator_office: { key: "curator_office", fog: .16, fogCol: [.40, .34, .30], lamp: [.414, .55], rain: 1 },
   };
   const BASE = "../assets/v2/fx/";
   const GHOST = BASE + "ghost_silhouette.png";
@@ -23,7 +24,8 @@ void main() { vUv = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0.
 varying vec2 vUv;
 uniform sampler2D uImg, uDepth, uScreen, uLight, uGhost, uPack, uScratch, uDirt;
 uniform vec2 uRes, uMouse;
-uniform float uTime, uGhostA, uDim, uFog, uSheen, uScan, uIA, uEnter, uHand;
+uniform float uTime, uGhostA, uDim, uFog, uSheen, uScan, uIA, uEnter, uHand, uTorch, uUV, uRain, uBolt;
+uniform vec2 uLamp, uWind, uCursor;
 uniform vec3 uFogCol;
 // 人影放在畫作玻璃內偏右（玻璃區 u .3772–.6243, v .3138–.6094）
 const vec2 G0 = vec2(.515, .318), GS = vec2(.093, .288);
@@ -67,7 +69,7 @@ void main() {
   col += vec3(1., .9, .7) * mote * light * .55 * flick;
 
   // 霧：遠處與地面較濃，緩慢飄動
-  float f = fbm(q * vec2(3., 5.) + vec2(uTime * .025, uTime * .01));
+  float f = fbm(q * vec2(3., 5.) + uWind * uTime);
   float fog = (1. - d) * uFog * f + smoothstep(.65, 1., q.y) * uFog * .35 * f;
   col = mix(col, uFogCol, fog);
 
@@ -91,11 +93,41 @@ void main() {
     col += gc.rgb * gc.a * glass * uGhostA * .42;
   }
 
+  // 辦公室拱窗：窗外斜雨，偶爾打雷閃電
+  if (uRain > 0.) {
+    vec2 wd = (q - vec2(.843, .3255)) / vec2(.0945, .169);
+    float win = step(.7485, q.x) * step(q.x, .9375) * step(q.y, .716) * (q.y > .3255 ? step(.156, q.y) : step(dot(wd, wd), 1.));
+    vec2 rp = vec2(q.x * 160. + q.y * 18., q.y * 9. - uTime * 6.);
+    float drop = step(.93, hash(vec2(floor(rp.x), floor(rp.y)))) * smoothstep(.0, .5, fract(rp.y)) * (1. - fract(rp.y));
+    col += win * (vec3(.55, .62, .7) * drop * .35 + vec3(.75, .82, 1.) * uBolt * .9);
+    col += vec3(.5, .55, .7) * uBolt * .12 * (1. - d);
+  }
+
+  // 飛蛾：三隻繞著燈亂飛的小黑影
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i), tt = uTime * (1.3 + fi * .4) + fi * 2.1;
+    vec2 mp = uLamp + vec2(cos(tt) * (.035 + .01 * sin(tt * 2.7)), sin(tt * 1.3) * .03 + .012 * sin(tt * 3.1)) * vec2(1., IA);
+    vec2 dm = (q - mp) * vec2(IA, 1.);
+    float flap = .55 + .45 * abs(sin(uTime * 38. + fi));
+    float body = smoothstep(.0075, .004, length(dm * vec2(1. / flap, 1.5)));
+    col = mix(col, vec3(.05, .04, .03), body * .85);
+  }
+
   // 人影離開後，玻璃上留下一枚霧氣手印
   vec2 hp = (q - H0) / HS;
   if (uHand > 0. && hp.x > 0. && hp.x < 1. && hp.y > 0. && hp.y < 1.) {
     vec4 hc = texture2D(uGhost, vec2(AW + hp.x * (1. - AW), hp.y * 256. / 700.));
     col = mix(col, col + vec3(.5, .56, .6) * .45, hc.a * glass * uHand);
+  }
+
+  // 手電筒：選了手電筒（或紫外線燈）時，四周變暗，只有游標附近的光圈看得清楚
+  if (uTorch > 0.) {
+    vec2 dc = (q - uCursor) * vec2(IA, 1.);
+    float r = length(dc);
+    float spot = smoothstep(.2, .05, r) * mix(.7, 1., d);
+    float ring = smoothstep(.012, 0., abs(r - .17)) * .15;
+    vec3 tint = mix(vec3(1., .9, .72), vec3(.62, .45, 1.), uUV);
+    col = mix(col, col * (.22 + spot * 1.15) * mix(vec3(1.), tint, spot) + tint * ring * .25, uTorch);
   }
 
   // 強光附近的鏡頭髒污
@@ -148,7 +180,7 @@ void main() {
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = (n) => gl.getUniformLocation(prog, n);
-  const u = {}; ["uRes", "uMouse", "uTime", "uGhostA", "uDim", "uFog", "uSheen", "uScan", "uIA", "uFogCol", "uEnter", "uHand"].forEach((n) => (u[n] = U(n)));
+  const u = {}; ["uRes", "uMouse", "uTime", "uGhostA", "uDim", "uFog", "uSheen", "uScan", "uIA", "uFogCol", "uEnter", "uHand", "uTorch", "uUV", "uRain", "uBolt", "uLamp", "uWind", "uCursor"].forEach((n) => (u[n] = U(n)));
   const SLOTS = ["uImg", "uDepth", "uScreen", "uLight", "uGhost", "uPack", "uScratch", "uDirt"];
   SLOTS.forEach((n, i) => gl.uniform1i(U(n), i));
 
@@ -201,11 +233,15 @@ void main() {
 
   // 滑鼠／手指位置（-1..1），平滑追隨；沒有輸入時緩慢漂移
   const target = { x: 0, y: 0 }, cur = { x: 0, y: 0 };
+  const cursor = { x: .5, y: .5 }; // 游標在 canvas 上的位置（0–1）
   stage.addEventListener("pointermove", (e) => {
     const r = stage.getBoundingClientRect();
     target.x = ((e.clientX - r.left) / r.width) * 2 - 1;
     target.y = ((e.clientY - r.top) / r.height) * 2 - 1;
+    const c = cv.getBoundingClientRect();
+    if (c.width) { cursor.x = (e.clientX - c.left) / c.width; cursor.y = (e.clientY - c.top) / c.height; }
   });
+  let torch = 0, bolt = 0, nextBolt = 6;
 
   // 人影週期（只在 B 展廳）：每 18 秒浮現一次（淡入 2.5s、停留 3s、淡出 2.5s），首次在進場 6 秒後
   const CYCLE = 18, START = 6;
@@ -257,6 +293,21 @@ void main() {
     gl.uniform1f(u.uSheen, c.sheen || 0);
     gl.uniform1f(u.uScan, c.scan || 0);
     gl.uniform1f(u.uIA, st.ia);
+    // 游標從 canvas 座標換成圖上座標（與 shader 的 cover 計算相同）
+    const ca = w / h, sx = ca > st.ia ? 1 : ca / st.ia, sy = ca > st.ia ? st.ia / ca : 1;
+    gl.uniform2f(u.uCursor, (cursor.x - .5) * sx * .985 + .5, (cursor.y - .5) * sy * .985 + .5);
+    const sel = !titleUp && window.__v2?.state?.selected;
+    torch += ((sel === "flashlight" || sel === "uvlight" ? 1 : 0) - torch) * .12;
+    gl.uniform1f(u.uTorch, torch);
+    gl.uniform1f(u.uUV, sel === "uvlight" ? 1 : 0);
+    gl.uniform2fv(u.uLamp, c.lamp || [-1, -1]);
+    gl.uniform2fv(u.uWind, c.wind || [.025, .01]);
+    gl.uniform1f(u.uRain, c.rain ? 1 : 0);
+    // 閃電：每 9–20 秒一次，兩段閃光
+    const since = t - enteredAt;
+    if (c.rain && since > nextBolt) { bolt = 1; nextBolt = since + 9 + Math.random() * 11; setTimeout(() => (bolt = .8), 160); }
+    bolt *= .9;
+    gl.uniform1f(u.uBolt, c.rain ? bolt : 0);
     gl.uniform1f(u.uEnter, t - enteredAt);
     gl.uniform1f(u.uHand, c.ghost ? (FORCE_GHOST ? 1 : handAt(t - enteredAt)) : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
