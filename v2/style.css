@@ -424,7 +424,9 @@ body.fx-on #scene-img { visibility: hidden; }
 .title-screen.fx-title::before { background: radial-gradient(ellipse at 50% 45%, rgba(5, 2, 2, .35), rgba(5, 2, 2, .78) 70%); }
 
 /* 獲得證物：金色光芒與圖片浮出 */
-.evidence-card.fresh { position: relative; }
+.evidence-card.fresh { position: relative; overflow: clip; } /* 光芒不撐出捲軸 */
+/* 捲軸配合深色介面 */
+.overlay-box, .dvr-log, .challenge-board { scrollbar-color: #5a2a24 transparent; scrollbar-width: thin; }
 .evidence-card.fresh::before { content: ""; position: absolute; left: 50%; top: 45%; width: 160%; aspect-ratio: 1; transform: translate(-50%, -50%); z-index: -1; pointer-events: none;
   background: repeating-conic-gradient(rgba(255, 210, 130, .22) 0 6deg, transparent 6deg 18deg); -webkit-mask-image: radial-gradient(circle, #000 10%, transparent 60%); mask-image: radial-gradient(circle, #000 10%, transparent 60%);
   animation: rays 2.4s ease-out forwards; }
