@@ -73,17 +73,45 @@
 
   // ---------------- 音效（Web Audio，簡單合成） ----------------
   let actx = null;
-  function tone(freq, dur = 0.15, type = "sine", vol = 0.08, delay = 0) {
+  function tone(freq, dur = 0.15, type = "sine", vol = 0.08, delay = 0, pan = 0) {
     if (!soundOn) return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === "suspended") actx.resume().catch(() => {});
       const t = actx.currentTime + delay;
       const o = actx.createOscillator();
       const g = actx.createGain();
       o.type = type; o.frequency.setValueAtTime(freq, t);
       g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+      o.connect(g);
+      if (pan && actx.createStereoPanner) {
+        const stereo = actx.createStereoPanner();
+        stereo.pan.value = pan;
+        g.connect(stereo); stereo.connect(actx.destination);
+      } else g.connect(actx.destination);
+      o.start(t); o.stop(t + dur + 0.02);
     } catch (e) { /* 不支援時靜音 */ }
+  }
+  function doorDraft(pan) {
+    if (!soundOn || !actx || actx.state !== "running") return;
+    const duration = 0.52;
+    const buffer = actx.createBuffer(1, Math.ceil(actx.sampleRate * duration), actx.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    const noise = actx.createBufferSource(), lowPass = actx.createBiquadFilter(), volume = actx.createGain();
+    noise.buffer = buffer;
+    lowPass.type = "lowpass"; lowPass.frequency.value = 410;
+    const now = actx.currentTime;
+    volume.gain.setValueAtTime(0, now);
+    volume.gain.linearRampToValueAtTime(0.105, now + 0.17);
+    volume.gain.linearRampToValueAtTime(0, now + duration);
+    noise.connect(lowPass); lowPass.connect(volume);
+    const stereo = actx.createStereoPanner?.();
+    if (stereo) {
+      stereo.pan.value = pan;
+      volume.connect(stereo); stereo.connect(actx.destination);
+    } else volume.connect(actx.destination);
+    noise.start(now);
   }
   const sfx = {
     pick: () => { tone(660, 0.12, "triangle"); tone(990, 0.18, "triangle", 0.06, 0.08); },
@@ -204,11 +232,38 @@
   function actPainting() {
     if (hasEv("E5")) return showEvidence("E5", true);
     if (S.selected === "uvlight") return openUV();
-    if (S.selected === "flashlight") return narrate("一般手電筒只照出玻璃反光。畫框背面的小標籤寫著「R-07」——這是仿作。要看清漆底下，得用紫外線。");
-    if (S.selected) return deny(`「${ITEMS[S.selected].name}」在這裡派不上用場。`);
-    setFlag("sawR07");
-    narrate("畫框裡的畫細節不對——背面標籤寫著修復編號「R-07」。原作被換走了。也許有辦法看看清漆底下藏了什麼。");
+    if (S.selected && S.selected !== "flashlight") return deny(`「${ITEMS[S.selected].name}」在這裡派不上用場。`);
+    inspectPainting();
   }
+  function inspectPainting() {
+    openOverlay(`<div class="puzzle frame-check">
+      <p class="kicker">《海霧港灣》・畫框特寫</p>
+      <h2 class="red-title">調整工作燈角度，避開玻璃反光</h2>
+      <div class="frame-view" style="--paint-scene:url('${asset(SCENES.gallery.image)}')">
+        <span class="frame-mark" id="frame-mark" aria-hidden="true">修復編號　R-07</span>
+        <span class="frame-glare" aria-hidden="true"></span>
+      </div>
+      <label class="frame-control">照射角度 <input id="frame-angle" type="range" min="-60" max="60" value="0"></label>
+      <p class="hint-line" id="frame-note" aria-live="polite">右下角像是貼著一張標籤。</p>${closeBtn()}</div>`, "wide");
+    const view = $("overlay-box").querySelector(".frame-view"), angle = $("frame-angle");
+    const label = $("frame-mark"), note = $("frame-note");
+    function light() {
+      const degrees = Number(angle.value);
+      const clear = Math.abs(degrees) >= 37;
+      view.style.setProperty("--glare-x", `${52 + degrees * 1.45}%`);
+      view.style.setProperty("--glare-a", String(Math.max(0.22, 0.81 - Math.abs(degrees) / 105)));
+      label.classList.toggle("legible", clear);
+      label.setAttribute("aria-hidden", String(!clear));
+      const message = clear ? "標籤寫著「R-07」。畫框裡是仿作。" : "右下角像是貼著一張標籤。";
+      if (note.textContent !== message) note.textContent = message;
+      if (clear && !flag("sawR07")) {
+        setFlag("sawR07"); sfx.pick(); save();
+      }
+    }
+    angle.addEventListener("input", light);
+    light();
+  }
+
   function actOfficeDoor() {
     if (flag("officeOpen")) return go("curator_office");
     if (!hasEv("E4")) return deny("通往策展人辦公室的門鎖著。現在沒有理由硬闖。");
@@ -258,8 +313,12 @@
   }
 
   // ---------------- 移動 ----------------
-  function go(id) {
+  function go(id, viaMap = false) {
+    const exitDirection = pendingDir;
+    pendingDir = null;
+    if (busy) return;
     const sc = SCENES[id];
+    if (!sc) return;
     if (sc.locked && sc.locked()) {
       if (id === "security" && S.selected === "keyring") {
         setFlag("securityOpen"); sfx.unlock();
@@ -270,28 +329,20 @@
         return deny("這裡還進不去。");
       }
     }
-    const floorChanged = FLOOR[id] !== FLOOR[S.scene];
-    const order = ["B1", "1F", "2F"];
-    const dir = floorChanged ? (order.indexOf(FLOOR[id]) > order.indexOf(FLOOR[S.scene]) ? "up" : "down") : (pendingDir || "forward");
-    pendingDir = null;
-    if (busy) return;
-    const prev = S.scene, f = fx3d();
-    S.scene = id; S.selected = null;
-    if (!S.scenesSeen.includes(id)) S.scenesSeen.push(id);
-    const arrive = () => { render(); sc.enter && sc.enter(); };
-    if (f && prev && prev !== id) {
-      // 舊場景留在畫面下，3D 轉場播完最後一格＝新場景，再換成遊戲畫面
-      busy = true; $("stage").classList.add("busy"); window.__fxSkipInk = true;
-      walk(dir, floorChanged);
-      $("stage").classList.remove("walk-forward", "walk-left", "walk-right", "walk-up", "walk-down");
-      const done = f.walk({ from: asset(SCENES[prev].image), to: asset(sc.image), fromDepth: asset(depthOf(prev)), toDepth: asset(depthOf(id)), dir, target: $("stage") });
-      const cvs = document.querySelectorAll(".fx3d-canvas"), c = cvs[cvs.length - 1];
-      if (c) { c.style.filter = "saturate(0.82) contrast(1.05) brightness(0.9)"; c.style.zIndex = "3"; } // 同場景濾鏡、收尾不跳色；放在上方按鈕列與道具列底下
-      done.catch(() => {}).finally(() => { busy = false; $("stage").classList.remove("busy"); arrive(); });
-      return;
-    }
-    walk(dir, floorChanged);
-    arrive();
+    const previous = S.scene;
+    const floorChanged = FLOOR[id] !== FLOOR[previous];
+    const floors = ["B1", "1F", "2F"];
+    const ascending = floors.indexOf(FLOOR[id]) > floors.indexOf(FLOOR[previous]);
+    const direction = viaMap ? "map" : floorChanged ? (ascending ? "up" : "down") : (exitDirection || "forward");
+    const arrive = () => {
+      S.scene = id; S.selected = null;
+      if (!S.scenesSeen.includes(id)) S.scenesSeen.push(id);
+      if (previous !== id) window.__fxSkipInk = true;
+      render();
+      sc.enter?.();
+    };
+    if (previous === id || !animateEffects() || !$("stage").animate) return arrive();
+    return transitionScene(sc.image, direction, arrive).catch(() => {});
   }
 
   // ---------------- 介面：敘事字條 ----------------
@@ -305,19 +356,61 @@
     narrTimer = setTimeout(() => el.classList.add("hidden"), ms + text.length * 40);
     save();
   }
-  // 走到下一個場景：畫面先暗下，再沿著行進方向推進到新房間，配腳步聲（上下樓梯步數較多）
   let pendingDir = null;
-  // Three.js 動畫模組（fx3d.js 由 fx.js 背景載入；沒載到或不支援就用原本的 CSS 動畫）
   const fx3d = () => (window.FX3D && window.FX3D.isSupported && window.FX3D.isSupported() ? window.FX3D : null);
-  const depthOf = (id) => `assets/v2/fx/scene_${id === "gallery" ? "museum" : id}_depth.png`;
-  let busy = false; // 3D 轉場播放中，暫停操作
-  function walk(dir, stairs) {
-    const steps = stairs ? 6 : 3;
-    for (let i = 0; i < steps; i++) tone(stairs ? 150 + (dir === "up" ? i * 12 : -i * 8) : 180, 0.07, "triangle", 0.05, i * 0.13);
-    const stage = $("stage");
-    stage.classList.remove("walk-forward", "walk-left", "walk-right", "walk-up", "walk-down");
-    void stage.offsetWidth;
-    stage.classList.add("walk-" + dir);
+  let busy = false;
+  async function transitionScene(image, direction, arrive) {
+    const game = $("game"), stage = $("stage"), veil = stage.querySelector(".walk-veil");
+    const stairs = direction === "up" || direction === "down";
+    const pan = direction === "left" ? -0.38 : direction === "right" ? 0.38 : 0;
+    const vertical = stairs ? (direction === "up" ? 1 : -1) : 0;
+    const exitTransform = `translate(${pan * -4}%, ${vertical * 1.35}%) scale(1.035)`;
+    const enterTransform = `translate(${pan * 2}%, ${vertical * -.8}%) scale(1.025)`;
+    const layers = () => [...stage.querySelectorAll(".scene-img, .fx-canvas")];
+    const imageReady = new Image();
+    imageReady.src = asset(image);
+    const decoded = imageReady.decode?.().catch(() => {}) || Promise.resolve();
+    busy = true;
+    game.classList.add("scene-moving");
+    stage.setAttribute("aria-busy", "true");
+    let arrived = false, movement = [], loadingTimeout;
+    const animateLayers = (from, to, duration) => layers().map((layer) =>
+      layer.animate([{ transform: from }, { transform: to }], { duration, easing: "ease-in-out", fill: "forwards" }));
+    try {
+      if (direction !== "map") {
+        tone(stairs ? 104 : 119, 0.11, "triangle", 0.052, 0.045, pan);
+        tone(stairs ? 93 : 102, 0.12, "triangle", 0.043, 0.22, pan * .55);
+        if (stairs) {
+          tone(89, 0.17, "triangle", 0.013, 0.15, pan);
+          tone(84, 0.18, "triangle", 0.012, 0.34);
+        }
+        movement = animateLayers("none", exitTransform, stairs ? 300 : 250);
+      }
+      const cover = veil.animate([{ opacity: 0 }, { opacity: 1 }],
+        { duration: direction === "map" ? 125 : stairs ? 300 : 250, easing: "ease-in", fill: "forwards" });
+      await cover.finished;
+      await Promise.race([decoded, new Promise((resolve) => { loadingTimeout = setTimeout(resolve, 850); })]);
+      arrive();
+      arrived = true;
+      // 讓場景 shader 在黑幕下畫出目的地，再把黑幕拉開。
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      movement.forEach((animation) => animation.cancel());
+      const revealTime = direction === "map" ? 155 : 270;
+      movement = direction === "map" ? [] : animateLayers(enterTransform, "none", revealTime);
+      cover.cancel();
+      const reveal = veil.animate([{ opacity: 1 }, { opacity: 0 }],
+        { duration: revealTime, easing: "ease-out" });
+      if (stairs) tone(direction === "up" ? 116 : 90, 0.14, "triangle", 0.044, 0.055);
+      await reveal.finished;
+    } finally {
+      clearTimeout(loadingTimeout);
+      movement.forEach((animation) => animation.cancel());
+      veil.getAnimations().forEach((animation) => animation.cancel());
+      game.classList.remove("scene-moving");
+      stage.removeAttribute("aria-busy");
+      busy = false;
+      if (!arrived) arrive();
+    }
   }
   function deny(text) { sfx.deny(); narrate(text); $("narration").classList.add("deny"); }
   // 特寫：有美術圖就跳出特寫視窗，沒有就只顯示字條
@@ -334,6 +427,7 @@
     S.inventory = S.inventory.filter((i) => !gone.includes(i));
     if (gone.includes(S.selected)) S.selected = null;
   }
+  let lastDoorDraft = -Infinity;
   function render() {
     retireItems();
     const sc = SCENES[S.scene];
@@ -363,15 +457,26 @@
       b.style.left = h.x + "%"; b.style.top = h.y + "%"; b.style.width = h.w + "%"; b.style.height = h.h + "%";
       b.setAttribute("aria-label", h.label);
       b.dataset.label = h.label;
+      if (h.id === "toDock" || (S.scene === "loading_dock" && h.id === "toSecurity")) {
+        const playDraft = () => {
+          if (busy || performance.now() - lastDoorDraft < 1300) return;
+          lastDoorDraft = performance.now();
+          doorDraft(h.x < 50 ? -0.45 : 0.45);
+        };
+        b.addEventListener("pointerenter", (event) => { if (event.pointerType !== "touch") playDraft(); });
+        b.addEventListener("focus", playDraft);
+        b.addEventListener("pointerdown", (event) => { if (event.pointerType === "touch") playDraft(); });
+      }
       b.addEventListener("click", (ev) => {
         ev.stopPropagation();
+        if (busy) return;
         if (h.exit) pendingDir = h.x + h.w / 2 < 35 ? "left" : h.x + h.w / 2 > 65 ? "right" : "forward";
         if (!h.exit && !h.item && animateEffects()) {
           b.classList.remove("spot-tap");
           void b.offsetWidth;
           b.classList.add("spot-tap");
         }
-        h.act(); save();
+        h.act(); pendingDir = null; save();
       });
       hs.appendChild(b);
     }
@@ -404,19 +509,33 @@
     else lbl.classList.add("hidden");
   }
   function onSlot(id) {
+    if (busy) return;
     if (S.selected && S.selected !== id) {
       const r = RECIPES.find((x) => (x.a === S.selected && x.b === id) || (x.b === S.selected && x.a === id));
       if (r) {
         S.inventory = S.inventory.filter((i) => i !== r.a && i !== r.b);
         S.inventory.push(r.out); S.selected = r.out; sfx.unlock();
         narrate(`組合成「${ITEMS[r.out].name}」！${r.text}`);
-        return render();
+        render();
+        if (animateEffects() && r.out === "uvlight") showAssembly();
+        return;
       }
       S.selected = id; sfx.step(); return renderInventory();
     }
     if (S.selected === id) return inspectItem(id); // 再點一次：檢視道具
     S.selected = id; sfx.step(); renderInventory();
     narrate(`選取「${ITEMS[id].name}」。點畫面中的物件使用，再點一次道具可檢視，點另一個道具可嘗試組合。`, 2500);
+  }
+
+  function showAssembly() {
+    const part = (item, cls) => `<div class="${cls}"><img src="${asset(`assets/v2/item_${item}.png`)}" alt=""
+      onerror="this.remove()"><span>${ITEMS[item].icon}</span></div>`;
+    openOverlay(`<div class="puzzle"><h2 class="red-title">組合成紫外線手電筒</h2>
+      <div class="assembly" aria-hidden="true">${part("flashlight", "assembly-body")}
+        ${part("uvtube", "assembly-tube")}${part("uvlight", "assembly-result")}
+        <i class="assembly-glow"></i></div>${closeBtn("收回道具欄")}</div>`, "small");
+    const animation = $("overlay-box").querySelector(".assembly");
+    setTimeout(() => { if (animation.isConnected) tone(178, 0.07, "triangle", 0.065); }, 410);
   }
 
   // ---------------- 覆蓋層 ----------------
@@ -999,9 +1118,47 @@
     const tl = GD.CASE_TIMELINE.map((n) => (n.evidence === null || hasEv(n.evidence))
       ? `<li><b>${n.time}</b>　${n.event}<br/><small>${n.detail}</small></li>`
       : `<li class="locked"><b>？？：？？</b>　尚未查證</li>`).join("");
-    openOverlay(`<div class="file"><h2 class="red-title">卷宗</h2><div class="file-grid">${cells}</div><h3>當晚時間軸</h3><ul class="timeline">${tl}</ul>${closeBtn()}</div>`, "wide");
+    openOverlay(`<div class="file"><h2 class="red-title">卷宗</h2><div class="file-grid">${cells}</div>
+      <button class="ghost-btn file-compare-btn" id="compare-evidence" ${S.evidence.length < 2 ? "disabled" : ""}>比對證物</button><h3>當晚時間軸</h3><ul class="timeline">${tl}</ul>${closeBtn()}</div>`, "wide");
     $("overlay-box").querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => showEvidence(b.dataset.ev, true)));
+    $("compare-evidence").addEventListener("click", showComparison);
   }
+  function showComparison() {
+    const evidence = GD.EVIDENCE.filter((entry) => hasEv(entry.id));
+    if (evidence.length < 2) return openFile();
+    const options = evidence.map((entry) => `<option value="${entry.id}">${entry.id}・${escapeHtml(entry.title)}</option>`).join("");
+    openOverlay(`<div class="compare-desk">
+      <h2 class="red-title">證物比對桌</h2>
+      <div class="compare-grid">${["左邊證物", "右邊證物"].map((side, i) => `<div class="compare-sheet">
+        <label>${side}<select id="compare-${i}">${options}</select></label>
+        <article id="compare-card-${i}"></article></div>`).join("")}</div>
+      <button class="ghost-btn close-ov" id="compare-back">返回卷宗</button>
+    </div>`, "wide");
+    const selectors = [$("compare-0"), $("compare-1")];
+    const marked = new Set();
+    selectors[1].selectedIndex = 1;
+    function update() {
+      selectors.forEach((select, i) => {
+        const other = selectors[1 - i].value;
+        for (const option of select.options) option.disabled = option.value === other;
+        const entry = evidenceById[select.value];
+        const card = $(`compare-card-${i}`);
+        const on = marked.has(entry.id);
+        card.innerHTML = `<img src="${asset(entry.image)}" alt="${escapeHtml(entry.title)}">
+          <button class="compare-time" aria-pressed="${on}" title="標記或取消標記時間">${escapeHtml(entry.time_hint)}</button>
+          <p>${escapeHtml(entry.detail)}</p>`;
+        const button = card.querySelector(".compare-time");
+        button.addEventListener("click", () => {
+          if (marked.has(entry.id)) marked.delete(entry.id); else marked.add(entry.id);
+          button.setAttribute("aria-pressed", String(marked.has(entry.id)));
+        });
+      });
+    }
+    selectors.forEach((select) => select.addEventListener("change", update));
+    $("compare-back").addEventListener("click", openFile);
+    update();
+  }
+
   // 館內地圖：美術館剖面圖，2 欄 × 3 層，中間一道樓梯；去過的房間顯示實景縮圖、可點擊前往
   const MAP_LAYOUT = { "2F": ["gallery", "curator_office"], "1F": ["security", "loading_dock"], "B1": ["basement", "restoration"] };
   // 若 Antigravity 的剖面圖存在，各房間在圖上的位置（百分比）
@@ -1031,7 +1188,7 @@
       body = `<div class="map-building"><div class="map-roof"><span>市立霧港美術館</span></div>${floors}<div class="map-ground"></div></div>`;
     }
     openOverlay(`<div class="map"><h2 class="red-title">館內地圖</h2>${body}<p class="hint-line">點選去過的房間即可前往。</p>${closeBtn()}</div>`, "wide");
-    $("overlay-box").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { closeOverlay(); go(b.dataset.go); }));
+    $("overlay-box").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { closeOverlay(); go(b.dataset.go, true); }));
   }
   function nextObjective() {
     if (!flag("tookKeyring")) return "B 展廳的長椅附近好像有東西在反光。";
@@ -1056,6 +1213,7 @@
   // 版面：法庭背景＋中央證人大立繪＋底部舊紙對話框；左側切換證人，右側為提問或證物欄
   let courtTab = "ask", courtWitness = "cleaner", pick = { stmt: null }, verdictPick = { suspect: null, reason: null };
   let courtLine = null; // 對話框目前顯示的那句 { who, text, tone }
+  let pendingQuestion = null;
   function court(tab = courtTab, witnessId = courtWitness, newClue = null) {
     const previousScroll = tab === "challenge" ? $("overlay-box").querySelector(".challenge-board")?.scrollTop : null;
     S.phase = "court"; courtTab = tab; courtWitness = witnessId; save();
@@ -1065,11 +1223,15 @@
       .map(([k, l]) => `<button class="court-tab ${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("");
     let side = "", line = courtLine, center = "";
     if (tab === "ask") {
-      const quick = w.sample_questions.filter(([, req]) => !req || hasEv(req)).map(([q]) => `<button class="quick" data-q="${escapeHtml(q)}">${q}</button>`).join("");
+      const disabled = pendingQuestion ? "disabled" : "";
+      const quick = w.sample_questions.filter(([, req]) => !req || hasEv(req))
+        .map(([q]) => `<button class="quick" data-q="${escapeHtml(q)}" ${disabled}>${escapeHtml(q)}</button>`).join("");
       side = `<div class="court-side"><p class="side-title">提問</p>${quick}
-        <form class="ask-form" id="ask-form"><input id="ask-input" maxlength="120" placeholder="自己問${w.name}……" autocomplete="off"/><button class="red-btn">問</button></form>
+        <form class="ask-form" id="ask-form"><input id="ask-input" maxlength="120" placeholder="自己問${w.name}……" autocomplete="off" ${disabled}/><button class="red-btn" ${disabled}>問</button></form>
         <button class="ghost-btn log-btn" id="log-btn">對話紀錄（${S.chat[witnessId].length}）</button></div>`;
-      if (!line || line.wid !== witnessId) {
+      if (pendingQuestion?.wid === witnessId) {
+        line = { wid: witnessId, who: w.name, text: "證人正在思考…", tone: "waiting" };
+      } else if (!line || line.wid !== witnessId || line.tone === "waiting") {
         const last = [...S.chat[witnessId]].reverse().find((m) => m.role === "assistant");
         line = { wid: witnessId, who: w.name, text: last ? last.text : `「${w.statement}」` };
       }
@@ -1125,10 +1287,10 @@
         ${switcher}
         <div class="court-center">${center}</div>
         ${side}
-        <div class="vn-dialog ${line.tone || ""}"><span class="vn-plate">${line.who}</span><p>${escapeHtml(line.text)}</p></div>
+        <div class="vn-dialog ${line.tone || ""}"><span class="vn-plate">${line.who}</span><p ${line.tone === "waiting" ? 'role="status"' : ""}>${escapeHtml(line.text)}</p></div>
         ${tray}
       </div>`, "full");
-    courtLine = line;
+    courtLine = line.tone === "waiting" ? null : line;
     bindCourt(tab, witnessId);
     if (tab === "challenge") {
       const board = $("overlay-box").querySelector(".challenge-board");
@@ -1226,7 +1388,7 @@
     const box = $("overlay-box");
     box.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { courtLine = null; court(b.dataset.tab, wid); }));
     box.querySelectorAll("[data-w]").forEach((b) => b.addEventListener("click", () => { courtLine = null; court("ask", b.dataset.w); }));
-    box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => ask(wid, b.dataset.q)));
+    box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => ask(wid, b.dataset.q, false)));
     $("ask-form")?.addEventListener("submit", (e) => { e.preventDefault(); const q = $("ask-input").value.trim(); if (q) ask(wid, q); });
     $("log-btn")?.addEventListener("click", () => showLog(wid));
     box.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => { pick.stmt = b.dataset.s; courtLine = null; court("challenge"); }));
@@ -1249,24 +1411,38 @@
     openOverlay(`<div class="log"><h2 class="red-title">與${w.name}的對話</h2><div class="vn-log">${log}</div><button class="ghost-btn close-ov" id="log-back">返回</button></div>`, "small");
     $("log-back").addEventListener("click", () => court("ask", wid));
   }
-  async function ask(wid, q) {
-    S.chat[wid].push({ role: "user", text: q });
-    courtLine = { wid, who: "你", text: q };
-    court("ask", wid);
+  async function ask(wid, q, freeText = true) {
+    if (pendingQuestion) return;
+    const chat = S.chat[wid];
+    chat.push({ role: "user", text: q });
     let reply = null;
-    if (S.aiCalls < GD.MAX_AI_CALLS_PER_SESSION) {
+    const usesAI = freeText && S.aiCalls < GD.MAX_AI_CALLS_PER_SESSION;
+    if (usesAI) {
+      const controller = new AbortController();
+      pendingQuestion = { wid };
+      court("ask", wid);
+      const timeout = setTimeout(() => controller.abort(), 15000);
       try {
-        const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ witnessId: wid, question: q, sessionCallCount: S.aiCalls, history: S.chat[wid].slice(-6, -1) }) });
-        const j = await r.json();
-        if (j.attempted) S.aiCalls++;
-        reply = j.reply;
-      } catch (e) { reply = null; }
+        const response = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ witnessId: wid, question: q, sessionCallCount: S.aiCalls, history: chat.slice(-6, -1) }),
+          signal: controller.signal });
+        const result = await response.json();
+        if (result.attempted) S.aiCalls++;
+        reply = result.reply;
+      } catch (error) {
+        // 連線失敗時沿用既有的固定台詞。
+      } finally {
+        clearTimeout(timeout);
+        pendingQuestion = null;
+      }
     }
     const text = reply || fallbackReply(wid, q);
-    S.chat[wid].push({ role: "assistant", text });
-    courtLine = { wid, who: GD.WITNESSES[wid].name, text };
-    court("ask", wid);
+    chat.push({ role: "assistant", text });
+    save();
+    const box = $("overlay-box");
+    if (!box.querySelector(".ask-form")) return;
+    if (courtWitness === wid) courtLine = { wid, who: GD.WITNESSES[wid].name, text };
+    court("ask", courtWitness);
   }
   function fallbackReply(wid, q) {
     const ql = q.toLowerCase();
@@ -1458,12 +1634,12 @@
   $("btn-start").addEventListener("click", () => start(false));
   $("btn-continue").addEventListener("click", () => start(true));
   if (load()) $("btn-continue").classList.remove("hidden");
-  $("btn-map").addEventListener("click", openMap);
-  $("btn-file").addEventListener("click", openFile);
+  $("btn-map").addEventListener("click", () => { if (!busy) openMap(); });
+  $("btn-file").addEventListener("click", () => { if (!busy) openFile(); });
   $("btn-hint").addEventListener("click", () => narrate("提示：" + nextObjective(), 5000));
-  $("btn-court").addEventListener("click", () => court("ask"));
+  $("btn-court").addEventListener("click", () => { if (!busy) court("ask"); });
   $("btn-sound").addEventListener("click", () => { soundOn = !soundOn; $("btn-sound").classList.toggle("off", !soundOn); });
-  $("stage").addEventListener("click", () => { if (S.selected) { S.selected = null; renderInventory(); } });
+  $("stage").addEventListener("click", () => { if (!busy && S.selected) { S.selected = null; renderInventory(); } });
 
   // 漂浮灰塵
   const dust = $("dust");

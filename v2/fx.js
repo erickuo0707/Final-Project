@@ -313,7 +313,9 @@ void main() {
     const t = ms / 1000;
     const key = (titleUp ? "title:" : "") + id;
     if (key !== lastScene || enteredAt === null) {
-      enteredAt = titleUp || window.__fxSkipInk ? t - 1.6 : t; lastScene = key; window.__fxSkipInk = false; // 標題與 3D 轉場後不播墨暈
+      enteredAt = titleUp || window.__fxSkipInk ? t - 1.6 : t;
+      lastScene = key; window.__fxSkipInk = false;
+      torch = 0; bolt = 0; nextBolt = 6;
     }
     const c = CONF[id];
     const dpr = Math.min(devicePixelRatio || 1, 1.5);

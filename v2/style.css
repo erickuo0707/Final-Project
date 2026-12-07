@@ -285,20 +285,10 @@ img.spot-icon.look { width: clamp(24px, 3vw, 40px); opacity: .85; }
 .closeup img { display: block; width: 100%; max-height: 62vh; object-fit: cover; border: 1px solid rgba(179, 36, 43, .45); }
 .closeup p { margin: 14px 4px 0; line-height: 1.8; }
 
-/* 走到下一個場景：黑幕淡出＋新房間沿行進方向推近 */
-.walk-veil { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 2; }
-.stage[class*="walk-"] .walk-veil { animation: veil .75s ease-out; }
-@keyframes veil { 0% { opacity: 1; } 100% { opacity: 0; } }
-.stage.walk-forward .scene-img { animation: walk-forward .75s ease-out; }
-.stage.walk-left .scene-img { animation: walk-left .75s ease-out; }
-.stage.walk-right .scene-img { animation: walk-right .75s ease-out; }
-.stage.walk-up .scene-img { animation: walk-up 1s ease-out; }
-.stage.walk-down .scene-img { animation: walk-down 1s ease-out; }
-@keyframes walk-forward { from { transform: scale(1.14); filter: brightness(.4) blur(2px); } to { transform: none; } }
-@keyframes walk-left { from { transform: scale(1.1) translateX(-6%); filter: brightness(.4) blur(2px); } to { transform: none; } }
-@keyframes walk-right { from { transform: scale(1.1) translateX(6%); filter: brightness(.4) blur(2px); } to { transform: none; } }
-@keyframes walk-up { from { transform: scale(1.12) translateY(-8%); filter: brightness(.3) blur(2px); } to { transform: none; } }
-@keyframes walk-down { from { transform: scale(1.12) translateY(8%); filter: brightness(.3) blur(2px); } to { transform: none; } }
+/* 通過門口或樓梯時，先遮住舊場景，再顯示目的地。 */
+.walk-veil { position: absolute; inset: 0; background: #0b0808; opacity: 0; pointer-events: none; z-index: 3; }
+.scene-moving .hotspots { visibility: hidden; }
+.scene-moving .inventory, .scene-moving .stage { pointer-events: none; }
 
 /* 道具欄外框美術存在時改用美術 */
 body.has-slot-art .slot { background: url("../assets/v2/ui_slot.png") center / 100% 100% no-repeat; border-color: transparent; box-shadow: none; }
@@ -439,7 +429,6 @@ body.fx-on #dust { display: none; }
 .evidence-card.fresh img { animation: ev-pop .6s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes ev-pop { from { transform: scale(.85); filter: brightness(2.2) sepia(1); opacity: 0; } }
 /* 3D 轉場播放中：暫停點擊 */
-.stage.busy { pointer-events: none; }
 /* 邊緣熱區的標籤往畫面內側對齊 */
 .hotspot.lbl-l::after { left: 0; transform: none; }
 .hotspot.lbl-r::after { left: auto; right: 0; transform: none; }
@@ -578,3 +567,81 @@ body.fx-on #dust { display: none; }
   animation: alarm-sweep .42s ease-out both;
 }
 @keyframes alarm-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+/* 畫框斜光 */
+.frame-view {
+  position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 1.54;
+  width: min(100%, 820px, 77vh); margin: 8px auto 14px;
+  border: 4px ridge #826341; background: #231610;
+}
+.frame-view::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: var(--paint-scene) 50% 42.86% / 384.62% 333.33% no-repeat;
+}
+.frame-mark {
+  position: absolute; bottom: 8%; right: 7%; padding: 5px 9px; color: #32221b;
+  background: #e1d1aa; border: 1px solid #9b8260; font: 600 13px/1.3 system-ui, sans-serif;
+  transform: rotate(-4deg); opacity: .42; filter: blur(4px); user-select: none;
+}
+.frame-mark.legible { opacity: 1; filter: none; user-select: auto; }
+.frame-glare {
+  position: absolute; inset: -30%; pointer-events: none;
+  background: radial-gradient(ellipse 33% 66% at var(--glare-x, 52%) 53%, rgba(240, 230, 206, .66), rgba(185, 189, 182, .22) 44%, transparent 92%);
+  transform: skewX(-20deg); opacity: var(--glare-a, .81);
+}
+.frame-control { display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap; }
+.frame-control input { width: min(55vw, 320px); accent-color: #bc865d; }
+
+/* 道具組裝 */
+.assembly { position: relative; height: clamp(110px, 27vh, 210px); isolation: isolate; overflow: hidden; }
+.assembly > div, .assembly-glow {
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+}
+.assembly img { width: min(46%, 170px); height: 100%; object-fit: contain; }
+.assembly img + span { display: none; }
+.assembly span { font-size: clamp(32px, 8vw, 64px); }
+.assembly-body { animation: assembly-join .54s ease-in-out forwards; --part-start: -26%; --part-angle: -12deg; }
+.assembly-tube { animation: assembly-join .54s ease-in-out forwards; --part-start: 28%; --part-angle: 40deg; }
+.assembly-tube img { width: min(27%, 90px); height: 59%; }
+.assembly-result { animation: assembly-result .35s ease-out .42s both; }
+.assembly-glow {
+  z-index: -1; background: radial-gradient(ellipse at center, rgba(139, 110, 209, .46), transparent 60%);
+  animation: assembly-glow .48s ease-out .43s both;
+}
+@keyframes assembly-join {
+  from { transform: translateX(var(--part-start)) rotate(var(--part-angle)); }
+  80% { opacity: 1; }
+  to { transform: none; opacity: 0; }
+}
+@keyframes assembly-result { from { opacity: 0; transform: scale(.94); } }
+@keyframes assembly-glow { from { opacity: 0; } 38% { opacity: 1; } to { opacity: 0; } }
+
+/* 卷宗比對 */
+.file-compare-btn { margin-top: 14px; }
+.file-compare-btn:disabled { opacity: .45; }
+.compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(6px, 2vw, 16px); }
+.compare-sheet { padding: clamp(6px, 1.5vw, 14px); background: #ebe0c6; color: #35261d; border-top: 2px solid #8a3a34; }
+.compare-sheet label { display: grid; gap: 6px; font-size: 13px; margin-bottom: 10px; }
+.compare-sheet select {
+  min-width: 0; width: 100%; padding: 6px 4px; font: inherit; color: #35261d;
+  border: 1px solid #9c836e; background: #faf2df;
+}
+.compare-sheet img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #211913; }
+.compare-sheet p { margin: 8px 0 0; font-size: clamp(13px, 1.5vw, 16px); line-height: 1.65; }
+.compare-time {
+  margin: 9px 0 0; padding: 4px 6px; color: #652c29; background: transparent; border: 1px dashed #97726b;
+  font-size: clamp(12px, 1.4vw, 15px); line-height: 1.4; text-align: left;
+}
+.compare-time[aria-pressed="true"] { background: #fad29f; border: 1px solid #a63733; box-shadow: inset 0 -2px #a63733; }
+
+/* 證人回覆前的狀態 */
+.vn-dialog.waiting p { display: flex; gap: 10px; align-items: center; }
+.vn-dialog.waiting p::after {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: #93402f; animation: witness-wait 1.15s ease-in-out infinite alternate;
+}
+@keyframes witness-wait { from { opacity: .33; } to { opacity: 1; } }
+.no-fx .vn-dialog.waiting p::after { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .vn-dialog.waiting p::after { animation: none; }
+}
