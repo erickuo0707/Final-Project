@@ -661,6 +661,7 @@
     const hms = (t) => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
       .map((n) => String(n).padStart(2, "0")).join(":");
     openOverlay(`<div class="dvr"><p class="kicker">門禁監控主機・錄影回放</p>
+      <div class="dvr-top">${closeBtn()}</div>
       <div class="dvr-grid">
         <div class="dvr-video"><div class="cctv-screen" id="cctv"><div class="cctv-film"></div><div class="cctv-noise"></div>
           <span class="cctv-hud tl"><i></i>REC　CAM 03　2F B 展廳入口</span>
@@ -670,7 +671,7 @@
           <button class="ghost-btn dvr-toggle" id="dvr-toggle" aria-pressed="false">暫停回放</button></div>
         <div class="dvr-log"><p class="dvr-log-title">門禁／感測紀錄　2026-11-08</p><ol id="dvr-log"></ol></div>
       </div>
-      <p class="hint-line" id="dvr-hint">找到與進入展廳有關的紀錄，點選它收進卷宗。</p>${closeBtn()}</div>`, "wide");
+      <p class="hint-line" id="dvr-hint">找到與進入展廳有關的紀錄，點選它收進卷宗。</p></div>`, "wide");
     const screen = $("cctv"), film = screen.querySelector(".cctv-film");
     const time = $("cctv-time"), mode = $("cctv-mode"), head = $("dvr-head");
     const log = $("dvr-log"), hint = $("dvr-hint"), toggle = $("dvr-toggle");
@@ -1053,7 +1054,7 @@
       const hintEl = $("uv-hint");
       if (hintEl && !finished) {
         if (n < 2) {
-          const message = "已發現 " + n + " / 2" + (n === 1 ? "（還有一處，留意畫面角落）" : "");
+          const message = "已發現 " + n + " / 2" + (n === 1 ? (targets[0].found ? "（還有一處，留意畫面角落）" : "（還有一處，慢慢掃過畫面）") : "");
           if (hintEl.textContent !== message) hintEl.textContent = message;
         } else {
           finished = true;
