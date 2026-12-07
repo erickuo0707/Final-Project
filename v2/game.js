@@ -20,7 +20,7 @@
     img.onload = () => { art[name] = img; onOk && onOk(img); };
     img.src = asset(`assets/v2/${name}.png`);
   }
-  ["icon_stairs_up", "icon_stairs_down", "icon_door", "icon_look", "closeup_dock_door", "closeup_restoration_door", "closeup_ghost", "closeup_box_contents", "closeup_patrol_map", "map_museum_cutaway", "ending_studio", "ending_dawn"].forEach((n) => loadArt(n));
+  ["icon_stairs_up", "icon_stairs_down", "icon_door", "icon_look", "closeup_dock_door", "closeup_restoration_door", "closeup_ghost", "closeup_box_contents", "map_museum_cutaway", "ending_studio", "ending_dawn"].forEach((n) => loadArt(n));
   loadArt("ui_slot", () => document.body.classList.add("has-slot-art"));
   loadArt("ui_band", () => document.body.classList.add("has-band-art"));
   const evidenceById = Object.fromEntries(GD.EVIDENCE.map((e) => [e.id, e]));
@@ -540,9 +540,12 @@
 
   // ---------------- 覆蓋層 ----------------
   function openOverlay(html, cls = "") {
-    $("overlay-box").className = "overlay-box " + cls;
-    $("overlay-box").innerHTML = html;
+    const box = $("overlay-box");
+    box.className = "overlay-box " + cls;
+    box.innerHTML = html;
     $("overlay").classList.remove("hidden");
+    box.scrollTop = 0;
+    box.scrollLeft = 0;
   }
   function closeOverlay() {
     $("overlay").classList.add("hidden"); $("overlay-box").innerHTML = ""; render();
@@ -1088,23 +1091,53 @@
     });
   }
   function showBoxContents(opening = false) {
-    const obj = GD.ENV_OBJECTS.find((o) => o.id === "OBJ_BRASS_BOX");
-    const pic = art.closeup_box_contents
-      ? `<div class="pic-wrap"><img src="${art.closeup_box_contents.src}" alt=""/><span class="pic-tag" style="left:38%;top:58%">作者：沈景川（紅筆圈起）</span><span class="pic-tag" style="left:62%;top:28%">林月琴舊畫室</span></div>`
-      : `<div class="inspect-icon">📜</div>`;
-    openOverlay(`<div class="closeup"><h2 class="red-title">木匣裡的東西</h2>
-      <div class="box-reveal${opening ? " opening" : ""}">${pic}${opening ? '<div class="box-lid" aria-hidden="true"></div>' : ""}</div>
-      <p>${obj.summary}</p>${closeBtn()}</div>`, "wide");
+    const picture = art.closeup_box_contents;
+    openOverlay(`<section class="box-contents" aria-labelledby="box-contents-title">
+      <header class="patrol-header"><h2 id="box-contents-title">木匣裡的東西</h2>${closeBtn()}</header>
+      <div class="box-contents-body">
+        <div class="box-reveal${opening ? " opening" : ""}">
+          ${picture ? `<img src="${picture.src}" alt="打開的木匣裡放著一份拍賣目錄和一塊地址牌。">` : '<div class="inspect-icon" aria-hidden="true">📜</div>'}
+          ${opening ? '<div class="box-lid" aria-hidden="true"></div>' : ""}
+        </div>
+        <p>拍賣目錄上「作者：沈景川」被紅筆圈起。旁邊的地址牌寫著「林月琴舊畫室」。</p>
+      </div>
+    </section>`, "wide box-contents-overlay");
+    $("overlay-box").querySelector("[data-close]").focus({ preventScroll: true });
   }
   function showPatrolMap() {
-    const text = "巡邏路線：保全 19:05 才巡到 B 展廳。圖下方標著清潔員王冠宇當班的「B1 器材室」。";
-    if (!art.closeup_patrol_map) return narrate(text);
-    openOverlay(`<div class="closeup"><h2 class="red-title">夜班巡邏平面圖</h2>
-      <div class="pic-wrap"><img src="${art.closeup_patrol_map.src}" alt=""/>
-        <span class="pic-tag" style="left:38%;top:16%">2F　B 展廳　19:05 才巡到</span>
-        <span class="pic-tag" style="left:50%;top:43%">1F　保全中控區</span>
-        <span class="pic-tag" style="left:50%;top:67%">B1　器材室　清潔員王冠宇當班</span></div>
-      <p>${text}</p>${closeBtn()}</div>`, "wide");
+    const floors = [
+      { floor: "2F", place: "B 展廳", top: 18, detail: "保全在 19:05 才巡到 B 展廳。" },
+      { floor: "1F", place: "保全中控區", top: 41, detail: "你現在位於這一層，平面圖就掛在保全中控區。" },
+      { floor: "B1", place: "器材室", top: 64, detail: "清潔員王冠宇當晚在 B1 器材室當班。" },
+    ];
+    openOverlay(`<section class="patrol-map" aria-labelledby="patrol-heading">
+      <header class="patrol-header"><h2 id="patrol-heading">夜班巡邏平面圖</h2>${closeBtn()}</header>
+      <div class="patrol-layout">
+        <div class="patrol-plan">
+          <img src="${asset("assets/v2/closeup_patrol_map.png")}" alt="由上到下依序是二樓、一樓和地下一樓。紅色虛線標出巡邏路線。">
+          <span class="patrol-highlight" aria-hidden="true"></span>
+        </div>
+        <div class="patrol-notes">
+          <div class="patrol-floors" role="group" aria-label="選擇樓層">
+            ${floors.map(({ floor, place }, i) => `<button type="button" data-floor="${i}" aria-pressed="${i === 0}"><span>${floor}</span><b>${place}</b></button>`).join("")}
+          </div>
+          <p class="patrol-detail" role="status">${floors[0].detail}</p>
+        </div>
+      </div>
+    </section>`, "wide patrol-overlay");
+    const box = $("overlay-box"), plan = box.querySelector(".patrol-plan");
+    const img = plan.querySelector("img"), highlight = plan.querySelector(".patrol-highlight");
+    const detail = box.querySelector(".patrol-detail"), buttons = box.querySelectorAll("[data-floor]");
+    const hideImage = () => { plan.hidden = true; };
+    img.addEventListener("error", hideImage, { once: true });
+    if (img.complete && !img.naturalWidth) hideImage();
+    buttons.forEach((button, i) => button.addEventListener("click", () => {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      buttons.forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
+      highlight.style.top = `${floors[i].top}%`;
+      detail.textContent = floors[i].detail;
+    }));
+    buttons[0].focus({ preventScroll: true });
   }
 
   // ---------------- 卷宗、地圖、提示 ----------------
@@ -1267,47 +1300,64 @@
     courtLine = line.tone === "waiting" ? null : line;
     bindCourt(tab, witnessId);
     if (tab === "challenge" && previousScroll != null) {
-      $("overlay-box").querySelector(".challenge-board").scrollTop = previousScroll;
+      $("overlay-box").querySelector(".challenge-board").scrollTop = newClue ? 0 : previousScroll;
     }
   }
   function challengeBoard(line, newClue) {
-    const solved = Object.entries(GD.CORRECT_CHALLENGES)
-      .filter(([, hit]) => S.clues.includes(hit.clue_id))
-      .map(([key, hit]) => {
-        const [statement, evidence] = key.split("|");
-        return { statement, evidence, hit };
-      });
-    const statements = Object.entries(GD.STATEMENTS).map(([id, statement]) => {
-      const matched = solved.some((pair) => pair.statement === id);
-      const selected = pick.stmt === id;
-      const role = GD.WITNESSES[statement.witness_id].role;
-      return `<button class="challenge-statement" data-s="${id}" aria-pressed="${selected}" ${matched ? "disabled" : ""}>
-        <span class="statement-heading"><b>${escapeHtml(statement.witness_name)}</b><small>${escapeHtml(role)}</small>
-          ${matched ? '<span class="statement-status">已揭穿</span>' : ""}</span>
-        <span class="statement-text">「${escapeHtml(statement.text)}」</span></button>`;
-    }).join("");
-    const evidenceRows = GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) => `
-      <li class="challenge-evidence-row">
-        <button class="challenge-evidence" data-e="${e.id}" aria-label="出示${escapeHtml(e.title)}" ${pick.stmt ? "" : "disabled"}>
-          <span class="challenge-evidence-id">${e.id}</span>
-          <span class="challenge-evidence-text"><b>${escapeHtml(e.title)}</b><small>${escapeHtml(e.time_hint)}</small></span>
-          ${pick.stmt ? '<span class="evidence-action">出示</span>' : ""}
-        </button>
-        <button class="challenge-preview" data-info="${e.id}" aria-label="查看${escapeHtml(e.title)}">查看</button>
-      </li>`).join("");
-    const confirmed = solved.map(({ statement, evidence, hit }) => `
-      <li class="confirmed-pair${hit.clue_id === newClue ? " pair-recent" : ""}">
-        <span class="pair-names"><b>${escapeHtml(GD.STATEMENTS[statement].witness_name)}</b><i aria-hidden="true"></i><span>${escapeHtml(evidenceById[evidence].title)}</span></span>
+    const solved = Object.entries(GD.CORRECT_CHALLENGES).filter(([, hit]) => S.clues.includes(hit.clue_id));
+    const total = GD.REQUIRED_CLUES.length;
+    const complete = GD.REQUIRED_CLUES.every((id) => S.clues.includes(id));
+    const selected = GD.STATEMENTS[pick.stmt];
+    const step = complete ? "已找出所有矛盾" : selected ? "選擇要出示的證物" : "選擇一段證言";
+    const instruction = complete ? "接下來，根據你找到的矛盾和證物提出最後指控。"
+      : selected ? `找出能推翻${selected.witness_name}這段說法的證物。`
+      : "點選一段你認為和證物不符的說法。";
+    const reaction = line.tone === "hit" || line.tone === "miss" || line.tone === "notice"
+      ? `<div class="challenge-reaction ${line.tone}" tabindex="-1" role="status">
+          <b>${line.tone === "hit" ? "矛盾成立" : line.tone === "miss" ? "異議駁回" : "審判長"}</b>
+          <p>${escapeHtml(line.text)}</p></div>` : "";
+    let choices = "";
+    if (!complete && !selected) {
+      const statements = Object.entries(GD.STATEMENTS).filter(([id]) => !solved.some(([key]) => key.split("|")[0] === id));
+      choices = `<div class="challenge-options" aria-label="尚未揭穿的證言">${statements.map(([id, st]) => `
+        <button class="challenge-statement" data-s="${id}">
+          <span class="statement-heading"><b>${escapeHtml(st.witness_name)}</b>
+            <small>${escapeHtml(GD.WITNESSES[st.witness_id].role)}</small><span class="statement-select">選擇 ›</span></span>
+          <span class="statement-text">「${escapeHtml(st.text)}」</span>
+        </button>`).join("")}</div>`;
+    } else if (!complete) {
+      const rows = GD.EVIDENCE.filter((entry) => hasEv(entry.id)).map((entry) => `
+        <li class="challenge-evidence-row">
+          <span class="challenge-evidence-id">${entry.id}</span>
+          <span class="challenge-evidence-text"><b>${escapeHtml(entry.title)}</b><small>${escapeHtml(entry.time_hint)}</small></span>
+          <button class="challenge-preview" data-info="${entry.id}" aria-label="查看${escapeHtml(entry.title)}">查看</button>
+          <button class="evidence-action" data-e="${entry.id}" aria-label="出示${escapeHtml(entry.title)}">出示</button>
+        </li>`).join("");
+      choices = `<div class="challenge-options">
+        <div class="challenge-selection"><div><b>${escapeHtml(selected.witness_name)}</b>
+          <p>「${escapeHtml(selected.text)}」</p></div>
+          <button class="challenge-preview" id="change-statement">更換證言</button>
+        </div>
+        <ul class="challenge-evidence-list">${rows}</ul>
+      </div>`;
+    }
+    const confirmed = solved.map(([key, hit]) => {
+      const [statement, evidence] = key.split("|");
+      const entry = evidenceById[evidence];
+      return `<li class="confirmed-pair${hit.clue_id === newClue ? " pair-recent" : ""}">
+        <div class="pair-names"><b>${escapeHtml(GD.STATEMENTS[statement].witness_name)}</b><i aria-hidden="true"></i>
+          <span>${escapeHtml(entry.title)}</span><button class="challenge-preview" data-info="${evidence}" aria-label="查看${escapeHtml(entry.title)}">查看</button></div>
         <span class="pair-summary">${escapeHtml(hit.summary)}</span>
-      </li>`).join("");
+      </li>`;
+    }).join("");
     return `<div class="challenge-board">
-      <div class="challenge-grid">
-        <section aria-labelledby="challenge-statements"><h2 id="challenge-statements">選擇證言</h2><div>${statements}</div></section>
-        <section aria-labelledby="challenge-evidence"><h2 id="challenge-evidence" tabindex="-1">出示證物</h2><ul class="challenge-evidence-list">${evidenceRows}</ul></section>
-      </div>
-      <div class="challenge-reaction ${line.tone || ""}" tabindex="-1" role="status">
-        <b>${escapeHtml(line.who)}</b><p>${escapeHtml(line.text)}</p></div>
-      ${confirmed ? `<section class="challenge-confirmed" aria-labelledby="confirmed-heading"><h2 id="confirmed-heading">矛盾成立</h2><ul>${confirmed}</ul></section>` : ""}
+      <header class="challenge-heading">
+        <div><p class="challenge-progress">已找出 ${S.clues.length}／${total} 組矛盾</p>
+          <h2 id="challenge-step" tabindex="-1">${step}</h2><p>${instruction}</p></div>
+        ${complete ? '<button class="red-btn" id="continue-verdict">前往結案</button>' : ""}
+      </header>
+      ${reaction}${choices}
+      ${confirmed ? `<section class="challenge-confirmed" aria-labelledby="confirmed-heading"><h2 id="confirmed-heading">已成立的配對</h2><ul>${confirmed}</ul></section>` : ""}
     </div>`;
   }
   function portraitStage(wid) {
@@ -1321,19 +1371,23 @@
     box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => ask(wid, b.dataset.q, false)));
     $("ask-form")?.addEventListener("submit", (e) => { e.preventDefault(); const q = $("ask-input").value.trim(); if (q) ask(wid, q); });
     $("log-btn")?.addEventListener("click", () => showLog(wid));
-    box.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => {
-      const id = b.dataset.s;
-      pick.stmt = id; courtLine = null;
+    box.querySelectorAll("[data-s]").forEach((button) => button.addEventListener("click", () => {
+      pick.stmt = button.dataset.s; courtLine = null;
       court("challenge");
-      const board = box.querySelector(".challenge-board");
-      const evidence = $("challenge-evidence");
-      if (evidence.getBoundingClientRect().top >= board.getBoundingClientRect().bottom - 44) evidence.focus();
-      else board.querySelector(`[data-s="${id}"]`).focus({ preventScroll: true });
+      $("challenge-step").focus();
     }));
+    $("change-statement")?.addEventListener("click", () => {
+      pick.stmt = null; courtLine = null;
+      court("challenge");
+      $("challenge-step").focus();
+    });
+    $("continue-verdict")?.addEventListener("click", () => { courtLine = null; court("verdict", wid); });
     box.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", () => present(b.dataset.e)));
     box.querySelectorAll("[data-info]").forEach((b) => b.addEventListener("click", () => {
       const e = evidenceById[b.dataset.info];
-      const scroll = box.querySelector(".challenge-board").scrollTop;
+      const board = box.querySelector(".challenge-board");
+      const previewIndex = Array.from(board.querySelectorAll("[data-info]")).indexOf(b);
+      const scroll = board.scrollTop;
       openOverlay(`<div class="evidence-card"><p class="kicker">卷宗・${e.id}</p><h2 class="red-title">${e.title}</h2><img src="${asset(e.image)}" alt=""/><p class="time">${e.time_hint}</p><p>${e.detail}</p><button class="ghost-btn close-ov" id="ev-back">回到對質</button></div>`);
       const back = $("ev-back");
       back.focus();
@@ -1341,7 +1395,7 @@
         court("challenge");
         const board = box.querySelector(".challenge-board");
         board.scrollTop = scroll;
-        board.querySelector(`[data-info="${e.id}"]`).focus({ preventScroll: true });
+        board.querySelectorAll("[data-info]")[previewIndex]?.focus({ preventScroll: true });
       });
     }));
     box.querySelectorAll("[data-sus]").forEach((b) => b.addEventListener("click", () => { verdictPick.suspect = b.dataset.sus; court("verdict"); }));
@@ -1416,17 +1470,17 @@
         if (!board.isConnected) return;
         courtLine = { mode: "challenge", who: GD.WITNESSES[wid].name, text: hit.fallback_reaction, tone: "hit" };
         court("challenge", wid, hit.clue_id);
-        $("overlay-box").querySelector(".challenge-reaction").focus();
+        ($("continue-verdict") || $("overlay-box").querySelector(".challenge-reaction")).focus();
       };
       if (!animateEffects()) return showHit();
       board.querySelectorAll("[data-s], [data-e], [data-info]").forEach((button) => { button.disabled = true; });
       objection();
       setTimeout(showHit, 900);
     } else if (hit) {
-      courtLine = { mode: "challenge", who: "審判長", text: "這組矛盾已經指出過了。" }; court("challenge");
+      courtLine = { mode: "challenge", who: "審判長", text: "這組矛盾已經指出過了。", tone: "notice" }; court("challenge");
     } else {
       S.wrong++; sfx.deny(); save();
-      courtLine = { mode: "challenge", who: "審判長", text: "異議駁回。" + courtHint(), tone: "miss" };
+      courtLine = { mode: "challenge", who: "審判長", text: courtHint() || "這份證物無法推翻這段證言。", tone: "miss" };
       court("challenge");
       $("overlay-box").querySelector(".challenge-reaction").focus();
     }
