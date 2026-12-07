@@ -439,7 +439,7 @@
       <div class="evidence-card ${again ? "" : "fresh"}">
         <p class="kicker">${again ? "卷宗" : "獲得證物"}・${e.id}</p>
         <h2 class="red-title">${e.title}</h2>
-        <img src="${asset(e.image)}" alt="${e.title}" />
+        <div class="evidence-visual"><img src="${asset(e.image)}" alt="${e.title}" />${again ? "" : `<span class="evidence-stamp" aria-hidden="true">${e.id}・已入卷</span>`}</div>
         <p class="time">${e.time_hint}</p>
         <p>${e.detail}</p>
         ${closeBtn(again ? "返回" : "收進卷宗")}
@@ -631,14 +631,14 @@
 
   // ---------------- 機關 4：紫外線照畫 ----------------
   function openUV() {
-    openOverlay(`
-      <div class="puzzle uv">
-        <p class="kicker">《海霧港灣》・紫外線檢視</p>
-        <h2 class="red-title">移動紫光，找出清漆下的兩處痕跡</h2>
-        <canvas id="uv" width="800" height="450"></canvas>
-        <p class="hint-line" id="uv-hint">已發現 0 / 2</p>
-        ${closeBtn()}
-      </div>`, "wide");
+    openOverlay(
+      '<div class="puzzle uv">' +
+        '<p class="kicker">《海霧港灣》・紫外線檢視</p>' +
+        '<h2 class="red-title">緩慢移動光束，停留在有反應的位置</h2>' +
+        '<canvas id="uv" width="800" height="450"></canvas>' +
+        '<p class="hint-line" id="uv-hint">已發現 0 / 2</p>' +
+        closeBtn() +
+      '</div>', "wide");
     const cv = $("uv"); const ctx = cv.getContext("2d"); const W = cv.width, H = cv.height;
     const img = new Image(); img.src = asset(SCENES.gallery.image);
     const uvl = new Image(); uvl.src = asset("assets/v2/fx/story/uv_reveal_layer.png"); // 與場景圖逐像素對齊的螢光層
@@ -653,10 +653,14 @@
     // 只畫出畫框部分：來源圖中畫面約位於 37%–63% × 30%–60%
     const src = { x: 0.37, y: 0.3, w: 0.26, h: 0.3 };
     const targets = [
-      { id: "figure", x: 0.64, y: 0.55, r: 0.1, found: false, t: 0 },
-      { id: "sign", x: 0.82, y: 0.89, r: 0.08, found: false, t: 0 },
+      { id: "figure", x: 0.64, y: 0.55, r: 0.1, found: false, foundAt: 0, t: 0 },
+      { id: "sign", x: 0.82, y: 0.89, r: 0.08, found: false, foundAt: 0, t: 0 },
     ];
+    const revealCanvas = document.createElement("canvas");
+    revealCanvas.width = W; revealCanvas.height = H;
+    const revealCtx = revealCanvas.getContext("2d");
     let mx = -999, my = -999, last = performance.now(), finished = false;
+
     function hidden(c, alpha = 1) {
       if (uvClean) {
         c.save(); c.globalAlpha = alpha; c.globalCompositeOperation = "screen";
@@ -664,7 +668,7 @@
         c.restore();
         // 署名：楷書、螢光、微微暈開，像壓在清漆底下
         c.save(); c.globalAlpha = alpha * 0.9; c.globalCompositeOperation = "screen";
-        c.font = `${Math.round(H * 0.075)}px "Kaiti TC", "BiauKai", "DFKai-SB", KaiTi, STKaiti, "Noto Serif TC", serif`;
+        c.font = Math.round(H * 0.075) + 'px "Kaiti TC", "BiauKai", "DFKai-SB", KaiTi, STKaiti, "Noto Serif TC", serif';
         c.textAlign = "center"; c.textBaseline = "middle";
         c.shadowColor = "rgba(150, 220, 255, 0.9)"; c.shadowBlur = 10; c.filter = "blur(0.6px)";
         c.fillStyle = "rgba(205, 225, 255, 0.85)"; c.fillText("林月琴", W * 0.82, H * 0.9);
@@ -677,43 +681,98 @@
         c.fillStyle = "rgba(225,200,255,0.85)"; c.font = "italic bold 30px serif"; c.fillText("林月琴", W * 0.74, H * 0.92); c.restore();
         return;
       }
-      // 女子輪廓：半透明、帶光暈，像是浮在清漆底下
+      // 美術素材未載入時的簡化輪廓
       c.save(); c.globalAlpha = alpha; c.filter = "blur(3px)"; c.shadowColor = "rgba(190,140,255,0.9)"; c.shadowBlur = 24;
       c.translate(W * 0.64, H * 0.55); c.fillStyle = "rgba(205,175,255,0.42)";
       c.beginPath(); c.ellipse(0, -70, 22, 27, 0, 0, Math.PI * 2); c.fill();
       c.beginPath(); c.moveTo(-26, -40); c.quadraticCurveTo(-60, 60, -45, 120); c.lineTo(45, 120); c.quadraticCurveTo(60, 60, 26, -40); c.closePath(); c.fill();
       c.restore();
-      // 被覆蓋的署名
       c.save(); c.globalAlpha = alpha; c.shadowColor = "rgba(190,140,255,0.9)"; c.shadowBlur = 12;
       c.fillStyle = "rgba(225,200,255,0.85)"; c.font = "italic bold 30px serif"; c.fillText("林月琴", W * 0.74, H * 0.92);
       c.restore();
     }
+    function revealAt(x, y, radius, alpha) {
+      revealCtx.clearRect(0, 0, W, H);
+      hidden(revealCtx);
+      revealCtx.save();
+      revealCtx.globalCompositeOperation = "destination-in";
+      const mask = revealCtx.createRadialGradient(x, y, 0, x, y, radius);
+      mask.addColorStop(0, "rgba(255,255,255,0.98)");
+      mask.addColorStop(0.66, "rgba(255,255,255,0.82)");
+      mask.addColorStop(1, "rgba(255,255,255,0)");
+      revealCtx.fillStyle = mask; revealCtx.fillRect(0, 0, W, H);
+      revealCtx.restore();
+      ctx.save(); ctx.globalCompositeOperation = "screen"; ctx.globalAlpha = alpha;
+      ctx.drawImage(revealCanvas, 0, 0); ctx.restore();
+    }
+    function drawBeam() {
+      if (mx < 0 || my < 0 || mx > W || my > H) return;
+      ctx.save(); ctx.globalCompositeOperation = "screen";
+      ctx.translate(mx, my); ctx.scale(1, 0.72);
+      const halo = ctx.createRadialGradient(0, 0, 8, 0, 0, 150);
+      halo.addColorStop(0, "rgba(183, 205, 255, 0.12)");
+      halo.addColorStop(0.48, "rgba(129, 125, 220, 0.075)");
+      halo.addColorStop(1, "rgba(95, 82, 165, 0)");
+      ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, 150, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    function drawFoundPulse(target, now) {
+      const age = now - target.foundAt;
+      if (!target.foundAt || age > 720) return;
+      const p = age / 720;
+      ctx.save(); ctx.strokeStyle = "rgba(205, 228, 255, " + (0.72 * (1 - p)) + ")";
+      ctx.lineWidth = 2; ctx.beginPath();
+      ctx.arc(target.x * W, target.y * H, 18 + p * 54, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     function frame(now) {
       if (!cv.isConnected) return; // 視窗已關閉，停止動畫
-      const dt = now - last; last = now;
+      const dt = Math.min(50, now - last); last = now;
       if (!img.complete) return requestAnimationFrame(frame);
       ctx.drawImage(img, img.naturalWidth * src.x, img.naturalHeight * src.y, img.naturalWidth * src.w, img.naturalHeight * src.h, 0, 0, W, H);
-      ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(0, 0, W, H);
-      ctx.save(); ctx.beginPath(); ctx.arc(mx, my, 80, 0, Math.PI * 2); ctx.clip();
-      ctx.fillStyle = "rgba(60,0,120,0.45)"; ctx.fillRect(0, 0, W, H);
-      hidden(ctx);
-      ctx.restore();
-      const g = ctx.createRadialGradient(mx, my, 40, mx, my, 90); g.addColorStop(0, "rgba(150,80,255,0)"); g.addColorStop(1, "rgba(150,80,255,0.25)");
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(mx, my, 90, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.52)"; ctx.fillRect(0, 0, W, H);
+
+      let active = null;
       for (const t of targets) {
         const d = Math.hypot(mx / W - t.x, (my / H - t.y) * (H / W));
-        if (!t.found && d < t.r) { t.t += dt; if (t.t > 600) { t.found = true; sfx.unlock(); if (t.id === "figure") scare(); } }
+        if (!t.found && d < t.r) {
+          active = t; t.t = Math.min(800, t.t + dt);
+          if (t.t >= 760) { t.found = true; t.foundAt = now; sfx.unlock(); }
+        } else if (!t.found) {
+          t.t = Math.max(0, t.t - dt * 0.55);
+        }
       }
-      if (targets.some((t) => t.found)) hidden(ctx, 0.35);
+
+      drawBeam();
+      if (mx >= 0 && my >= 0 && mx <= W && my <= H) {
+        const progress = active ? Math.min(1, active.t / 760) : 0;
+        revealAt(mx, my, 132, active ? 0.55 + progress * 0.4 : 0.6);
+      }
+      // 找到後只保留該線索周圍微弱的螢光殘影，不會整張圖一次曝光
+      for (const t of targets) {
+        if (t.found) {
+          revealAt(t.x * W, t.y * H, t.id === "figure" ? 192 : 82, 0.2);
+          drawFoundPulse(t, now);
+        }
+      }
+
       const n = targets.filter((t) => t.found).length;
       const hintEl = $("uv-hint");
       if (!hintEl) return; // 視窗已關閉
-      hintEl.textContent = `已發現 ${n} / 2` + (n === 1 ? "（還有一處，留意畫面角落）" : "");
-      if (n === 2 && !finished) { finished = true; hintEl.textContent = "清漆下藏著一名女子與署名「林月琴」。"; setTimeout(() => addEvidence("E5"), 1200); }
+      hintEl.textContent = "已發現 " + n + " / 2" + (n === 1 ? "（還有一處，留意畫面角落）" : "");
+      if (n === 2 && !finished) {
+        finished = true; hintEl.textContent = "清漆下藏著一名女子與署名「林月琴」。";
+        setTimeout(() => addEvidence("E5"), 1200);
+      }
       requestAnimationFrame(frame);
     }
-    const move = (e) => { const r = cv.getBoundingClientRect(); mx = (e.clientX - r.left) * W / r.width; my = (e.clientY - r.top) * H / r.height; };
-    cv.addEventListener("pointermove", move); cv.addEventListener("pointerdown", move);
+    const move = (e) => {
+      const r = cv.getBoundingClientRect();
+      mx = (e.clientX - r.left) * W / r.width; my = (e.clientY - r.top) * H / r.height;
+    };
+    cv.addEventListener("pointermove", move);
+    cv.addEventListener("pointerdown", move);
+    cv.addEventListener("pointerleave", () => { mx = -999; my = -999; });
     requestAnimationFrame(frame);
   }
   function scare() {
