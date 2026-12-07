@@ -1,12 +1,5 @@
-# Ignore Streamlit Python files so Vercel deploys the static web edition + Node.js /api/ask cleanly
-app.py
-game_data.py
-ai_dialogue.py
-requirements.txt
-.streamlit/
+# 只部署網頁遊戲（index.html、web/、assets/、v2/）與 /api/ask；文件與開發工具不上傳
 docs/
 AGENTS.md
 README.md
 colab/
-__pycache__/
-*.pyc

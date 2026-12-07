@@ -1,4 +1,4 @@
-// Auto-synced from game_data.py & CLOSEUP_BOARDS — fixed case truth & deterministic rules
+// 案件資料與固定規則（唯一來源）：案件真相、證物、證詞、矛盾配對、結局條件與備援台詞都在這裡，由 v2/game.js 讀取
 window.GAME_DATA = {
   "CASE_TITLE": "霧港館的第六個人",
   "ARTWORK_NAME": "海霧港灣",
