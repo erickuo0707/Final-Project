@@ -118,7 +118,6 @@
     deny: () => tone(140, 0.25, "sawtooth", 0.05),
     unlock: () => { tone(392, 0.15, "square", 0.05); tone(523, 0.2, "square", 0.05, 0.1); tone(784, 0.35, "triangle", 0.06, 0.2); },
     evidence: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, "triangle", 0.06, i * 0.09)); },
-    scare: () => { tone(90, 0.9, "sawtooth", 0.09); tone(93, 0.9, "sawtooth", 0.07); },
     objection: () => { tone(220, 0.12, "square", 0.08); tone(330, 0.3, "square", 0.08, 0.1); },
     step: () => tone(200, 0.08, "triangle", 0.04),
   };
@@ -335,7 +334,8 @@
     const ascending = floors.indexOf(FLOOR[id]) > floors.indexOf(FLOOR[previous]);
     const direction = viaMap ? "map" : floorChanged ? (ascending ? "up" : "down") : (exitDirection || "forward");
     const arrive = () => {
-      S.scene = id; S.selected = null;
+      S.scene = id;
+      if (previous !== id) S.selected = null;
       if (!S.scenesSeen.includes(id)) S.scenesSeen.push(id);
       if (previous !== id) window.__fxSkipInk = true;
       render();
@@ -363,9 +363,12 @@
     const game = $("game"), stage = $("stage"), veil = stage.querySelector(".walk-veil");
     const stairs = direction === "up" || direction === "down";
     const pan = direction === "left" ? -0.38 : direction === "right" ? 0.38 : 0;
+    const doorway = !stairs && direction !== "map";
     const vertical = stairs ? (direction === "up" ? 1 : -1) : 0;
-    const exitTransform = `translate(${pan * -4}%, ${vertical * 1.35}%) scale(1.035)`;
-    const enterTransform = `translate(${pan * 2}%, ${vertical * -.8}%) scale(1.025)`;
+    const exitTransform = `translate(${pan * -2}%, ${vertical * .8}%) scale(1.02)`;
+    const enterTransform = `translate(${pan * 1.5}%, ${vertical * -.55}%) scale(1.016)`;
+    const coverTime = doorway ? 145 : stairs ? 210 : 95;
+    const revealTime = doorway ? 165 : stairs ? 205 : 130;
     const layers = () => [...stage.querySelectorAll(".scene-img, .fx-canvas")];
     const imageReady = new Image();
     imageReady.src = asset(image);
@@ -384,18 +387,20 @@
           tone(89, 0.17, "triangle", 0.013, 0.15, pan);
           tone(84, 0.18, "triangle", 0.012, 0.34);
         }
-        movement = animateLayers("none", exitTransform, stairs ? 300 : 250);
+        movement = animateLayers("none", exitTransform, coverTime);
       }
       const cover = veil.animate([{ opacity: 0 }, { opacity: 1 }],
-        { duration: direction === "map" ? 125 : stairs ? 300 : 250, easing: "ease-in", fill: "forwards" });
+        { duration: coverTime, easing: "ease-in", fill: "forwards" });
       await cover.finished;
       await Promise.race([decoded, new Promise((resolve) => { loadingTimeout = setTimeout(resolve, 850); })]);
       arrive();
       arrived = true;
       // 讓場景 shader 在黑幕下畫出目的地，再把黑幕拉開。
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (!document.hidden) await new Promise((resolve) => {
+        const timeout = setTimeout(resolve, 80);
+        requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timeout); resolve(); }));
+      });
       movement.forEach((animation) => animation.cancel());
-      const revealTime = direction === "map" ? 155 : 270;
       movement = direction === "map" ? [] : animateLayers(enterTransform, "none", revealTime);
       cover.cancel();
       const reveal = veil.animate([{ opacity: 1 }, { opacity: 0 }],
@@ -457,6 +462,7 @@
       b.style.left = h.x + "%"; b.style.top = h.y + "%"; b.style.width = h.w + "%"; b.style.height = h.h + "%";
       b.setAttribute("aria-label", h.label);
       b.dataset.label = h.label;
+      b.dataset.hotspot = h.id;
       if (h.id === "toDock" || (S.scene === "loading_dock" && h.id === "toSecurity")) {
         const playDraft = () => {
           if (busy || performance.now() - lastDoorDraft < 1300) return;
@@ -500,12 +506,23 @@
         // 若 assets/v2/item_<id>.png 存在就顯示美術圖，否則退回 emoji
         b.innerHTML = `<img class="slot-img" src="${asset(`assets/v2/item_${id}.png`)}" alt="" onerror="this.remove()"/><span class="slot-icon">${ITEMS[id].icon}</span>`;
         b.setAttribute("aria-label", ITEMS[id].name);
+        b.setAttribute("aria-pressed", String(S.selected === id));
+        if (RECIPES.some(({ a, b: partner }) => (a === S.selected && partner === id) || (partner === S.selected && a === id))) {
+          b.classList.add("can-combine");
+          b.title = "可與目前道具組合";
+        }
         b.addEventListener("click", () => onSlot(id));
       } else { b.disabled = true; }
       slots.appendChild(b);
     }
     const lbl = $("item-label");
-    if (S.selected) { $("item-label-text").textContent = ITEMS[S.selected].name; lbl.classList.remove("hidden"); }
+    if (S.selected) {
+      const partner = RECIPES.find(({ a, b }) => (a === S.selected && has(b)) || (b === S.selected && has(a)));
+      $("item-label-text").textContent = partner
+        ? `已選 ${ITEMS[S.selected].name} · 點另一件發亮的道具組合`
+        : `已選 ${ITEMS[S.selected].name}`;
+      lbl.classList.remove("hidden");
+    }
     else lbl.classList.add("hidden");
   }
   function onSlot(id) {
@@ -520,11 +537,12 @@
         if (animateEffects() && r.out === "uvlight") showAssembly();
         return;
       }
-      S.selected = id; sfx.step(); return renderInventory();
+      S.selected = id; sfx.step(); renderInventory(); save(); return;
     }
     if (S.selected === id) return inspectItem(id); // 再點一次：檢視道具
     S.selected = id; sfx.step(); renderInventory();
-    narrate(`選取「${ITEMS[id].name}」。點畫面中的物件使用，再點一次道具可檢視，點另一個道具可嘗試組合。`, 2500);
+    if (!RECIPES.some(({ a, b }) => (a === id && has(b)) || (b === id && has(a)))) narrate("點場景使用道具，再點一次道具可查看。", 1500);
+    save();
   }
 
   function showAssembly() {
@@ -567,18 +585,18 @@
     if (S.evidence.length === GD.EVIDENCE.length && !flag("boxOpen"))
       setTimeout(() => narrate("五項證物都收進卷宗了。但林書妍為什麼要這麼做？去她的辦公室找找動機，再開庭。", 6000), 400);
   }
-  function showEvidence(id, again) {
+  function showEvidence(id, again, back = null, backLabel = "返回") {
     const e = evidenceById[id];
-    openOverlay(`
-      <div class="evidence-card ${again ? "" : "fresh"}">
-        <p class="kicker">${again ? "卷宗" : "獲得證物"}・${e.id}</p>
-        <h2 class="red-title">${e.title}</h2>
-        <div class="evidence-visual"><img src="${asset(e.image)}" alt="${e.title}" />${again ? "" : `<span class="evidence-stamp" aria-hidden="true">${e.id}・已入卷</span>`}</div>
-        <p class="time">${e.time_hint}</p>
-        <p>${e.detail}</p>
-        ${closeBtn(again ? "返回" : "收進卷宗")}
-      </div>`);
-    render();
+    openOverlay(`<section class="evidence-card" aria-labelledby="evidence-title">
+      <header class="patrol-header"><h2 id="evidence-title">${e.title}</h2>
+        ${back ? `<button class="ghost-btn close-ov" id="evidence-back">${backLabel}</button>` : closeBtn(again ? "返回" : "繼續調查")}</header>
+      <div class="evidence-reading">
+        <img src="${asset(e.image)}" alt="" />
+        <div><p class="evidence-state">${e.id}${again ? "" : " · 已收進卷宗"}</p>
+          <p class="time">${e.time_hint}</p><p>${e.detail}</p></div>
+      </div></section>`, "wide reading-overlay");
+    if (back) $("evidence-back").addEventListener("click", back);
+    if (!again) render();
   }
 
   // ---------------- 機關 1：門禁主機密碼鎖 ----------------
@@ -600,7 +618,7 @@
       <div class="puzzle keypad">
         <p class="kicker">門禁監控主機・已上鎖</p>
         <h2 class="red-title">輸入四位數時間碼</h2>
-        <div class="kp-screen" id="kp-screen">_ _ _ _</div>
+        <div class="kp-screen" id="kp-screen" aria-live="polite">_ _ _ _</div>
         <div class="kp-grid">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "清除", 0, "確認"].map((k) => `<button class="kp-key" data-k="${k}">${k}</button>`).join("")}</div>
         <p class="hint-line" id="kp-hint">${hint()}</p>
         ${closeBtn()}
@@ -611,12 +629,12 @@
     $("overlay-box").querySelectorAll(".kp-key").forEach((b) => b.addEventListener("click", () => {
       if (unlocked) return;
       const k = b.dataset.k;
-      tone(500 + Number(k || 0) * 20, 0.06, "square", 0.04);
+      tone(500 + (Number(k) || 0) * 20, 0.06, "square", 0.04);
       if (k === "清除") code = "";
       else if (k === "確認") {
         if (code === "1842") {
           unlocked = true; setFlag("terminalUnlocked"); save(); sfx.unlock();
-          screen.textContent = "ACCESS GRANTED"; screen.classList.add("ok");
+          screen.textContent = "已解鎖"; screen.classList.add("ok");
           if (animateEffects()) setTimeout(() => { if (screen.isConnected) playCCTV(); }, 420);
           else playCCTV();
           return;
@@ -643,6 +661,7 @@
     const hms = (t) => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
       .map((n) => String(n).padStart(2, "0")).join(":");
     openOverlay(`<div class="dvr"><p class="kicker">門禁監控主機・錄影回放</p>
+      <div class="dvr-top">${closeBtn()}</div>
       <div class="dvr-grid">
         <div class="dvr-video"><div class="cctv-screen" id="cctv"><div class="cctv-film"></div><div class="cctv-noise"></div>
           <span class="cctv-hud tl"><i></i>REC　CAM 03　2F B 展廳入口</span>
@@ -652,14 +671,14 @@
           <button class="ghost-btn dvr-toggle" id="dvr-toggle" aria-pressed="false">暫停回放</button></div>
         <div class="dvr-log"><p class="dvr-log-title">門禁／感測紀錄　2026-11-08</p><ol id="dvr-log"></ol></div>
       </div>
-      <p class="hint-line" id="dvr-hint">找到與進入展廳有關的紀錄，點選它收進卷宗。</p>${closeBtn()}</div>`, "wide");
+      <p class="hint-line" id="dvr-hint">找到與進入展廳有關的紀錄，點選它收進卷宗。</p></div>`, "wide");
     const screen = $("cctv"), film = screen.querySelector(".cctv-film");
     const time = $("cctv-time"), mode = $("cctv-mode"), head = $("dvr-head");
     const log = $("dvr-log"), hint = $("dvr-hint"), toggle = $("dvr-toggle");
     const animated = animateEffects();
     let cursor = animated ? 0 : keyFrame;
     let last = performance.now(), holdUntil = 0, paused = !animated, highlighted = false;
-    let lastSecond = -1, lastFrame = -1, shown = 0;
+    let lastSecond = -1, lastFrame = -1, shown = 0, playbackFrame = 0;
     function draw(recordThrough) {
       const second = Math.floor(cursor);
       const frame = Math.min(3, Math.floor(cursor / 5));
@@ -688,8 +707,6 @@
     function markRecord() {
       const record = log.querySelector(".dvr-record");
       record.classList.add("key-record");
-      const area = log.parentElement.getBoundingClientRect(), item = record.getBoundingClientRect();
-      if (item.bottom > area.bottom) log.parentElement.scrollTop += item.bottom - area.bottom + 6;
       hint.textContent = "點選讀卡紀錄，收進卷宗。";
     }
     log.addEventListener("click", (event) => {
@@ -703,6 +720,9 @@
       holdUntil = 0;
       toggle.textContent = paused ? "繼續回放" : "暫停回放";
       toggle.setAttribute("aria-pressed", String(paused));
+      draw(cursor);
+      cancelAnimationFrame(playbackFrame);
+      if (!paused) { last = performance.now(); playbackFrame = requestAnimationFrame(tick); }
     });
     if (!animated) {
       draw(length); markRecord(); return;
@@ -711,7 +731,8 @@
       if (!screen.isConnected) return;
       const delta = Math.min(0.08, (now - last) / 1000) * speed;
       last = now;
-      if (!paused && now >= holdUntil) {
+      if (paused) return;
+      if (now >= holdUntil) {
         holdUntil = 0;
         cursor = (cursor + delta) % length;
         if (!highlighted && cursor >= keyFrame) {
@@ -723,10 +744,10 @@
         }
       }
       draw(cursor);
-      requestAnimationFrame(tick);
+      playbackFrame = requestAnimationFrame(tick);
     }
     draw(0);
-    requestAnimationFrame(tick);
+    playbackFrame = requestAnimationFrame(tick);
   }
 
   // ---------------- 機關 2：警報分區開關 ----------------
@@ -737,7 +758,7 @@
       <div class="puzzle alarm">
         <p class="kicker">警報控制面板・分區診斷</p>
         <h2 class="red-title">只開啟案發區域，再按掃描</h2>
-        <div class="zones">${zones.map((z) => `<button class="zone" data-z="${z.id}"><span class="led"></span>${z.name}</button>`).join("")}</div>
+        <div class="zones">${zones.map((z) => `<button class="zone" data-z="${z.id}" aria-pressed="false"><span class="led"></span>${z.name}</button>`).join("")}</div>
         <button class="red-btn" id="scan">掃描紀錄</button>
         <div id="alarm-log" class="alarm-log"></div>
         ${closeBtn()}
@@ -745,7 +766,7 @@
     const box = $("overlay-box");
     box.querySelectorAll(".zone").forEach((b) => b.addEventListener("click", () => {
       const z = b.dataset.z; on.has(z) ? on.delete(z) : on.add(z);
-      b.classList.toggle("on", on.has(z)); tone(300, 0.05, "square", 0.04);
+      b.classList.toggle("on", on.has(z)); b.setAttribute("aria-pressed", String(on.has(z))); tone(300, 0.05, "square", 0.04);
     }));
     const scanButton = $("scan");
     scanButton.addEventListener("click", () => {
@@ -767,7 +788,7 @@
       if (valid) {
         log.innerHTML = `
           <div class="log-row">18:30　B 展廳感應器　NORMAL</div>
-          <div class="log-row suspect" id="bypass-row">18:41–18:54　B 展廳感應器　<b>BYPASS（旁路）</b>　操作帳號：策展人管理帳號</div>
+          <button class="log-row suspect" id="bypass-row">18:41–18:54　B 展廳感應器　<b>BYPASS（旁路）</b>　操作帳號：策展人管理帳號</button>
           <div class="log-row">18:54　B 展廳感應器　NORMAL</div>
           <p class="hint-line">點選可疑的紀錄。</p>`;
         $("bypass-row").addEventListener("click", () => addEvidence("E2"));
@@ -840,7 +861,7 @@
       for (let i = 3; i < pixels.length; i += 16) if (pixels[i] > 40) count++;
       return count / (pixels.length / 16);
     }
-    let pointer = null, previous = null, frame = 0, done = false, lastSound = 0;
+    let pointer = null, previous = null, frame = 0, done = false, lastSound = 0, progress = 0;
     function paint(event) {
       if (event.pointerId !== pointer || done) return;
       const rect = cv.getBoundingClientRect();
@@ -863,7 +884,14 @@
         frame = 0;
         if (!cv.isConnected) return;
         draw();
-        if (coverage() <= 0.55) return;
+        const percent = Math.min(100, Math.floor(coverage() / 0.55 * 100));
+        if (percent < 100) {
+          if (percent >= progress + 10) {
+            progress = percent;
+            $("rub-hint").textContent = `拓印進度 ${percent}%。繼續塗過尚未顯影的區域。`;
+          }
+          return;
+        }
         done = true;
         $("rub-hint").textContent = `壓痕浮現了：目的地「${clue}」。`;
         if (animateEffects()) setTimeout(() => addEvidence("E4", cv.isConnected), 750);
@@ -914,6 +942,10 @@
     const revealCanvas = document.createElement("canvas");
     revealCanvas.width = W; revealCanvas.height = H;
     const revealCtx = revealCanvas.getContext("2d");
+    const inkCanvas = document.createElement("canvas");
+    inkCanvas.width = W; inkCanvas.height = H;
+    const inkCtx = inkCanvas.getContext("2d");
+    let inkSource;
     let mx = -999, my = -999, last = performance.now(), finished = false;
 
     function hidden(c, alpha = 1) {
@@ -948,7 +980,13 @@
     }
     function revealAt(x, y, radius, alpha) {
       revealCtx.clearRect(0, 0, W, H);
-      hidden(revealCtx);
+      const source = uvClean || art.closeup_ghost || null;
+      if (inkSource !== source) {
+        inkSource = source;
+        inkCtx.clearRect(0, 0, W, H);
+        hidden(inkCtx);
+      }
+      revealCtx.drawImage(inkCanvas, 0, 0);
       revealCtx.save();
       revealCtx.globalCompositeOperation = "destination-in";
       const mask = revealCtx.createRadialGradient(x, y, 0, x, y, radius);
@@ -981,10 +1019,11 @@
       ctx.restore();
     }
     function frame(now) {
-      if (!cv.isConnected) return; // 視窗已關閉，停止動畫
+      if (!cv.isConnected || finished) return;
       const dt = Math.min(50, now - last); last = now;
       if (!img.complete) return requestAnimationFrame(frame);
-      ctx.drawImage(img, img.naturalWidth * src.x, img.naturalHeight * src.y, img.naturalWidth * src.w, img.naturalHeight * src.h, 0, 0, W, H);
+      if (img.naturalWidth) ctx.drawImage(img, img.naturalWidth * src.x, img.naturalHeight * src.y, img.naturalWidth * src.w, img.naturalHeight * src.h, 0, 0, W, H);
+      else { ctx.fillStyle = "#241d1a"; ctx.fillRect(0, 0, W, H); }
       ctx.fillStyle = "rgba(0,0,0,0.52)"; ctx.fillRect(0, 0, W, H);
 
       let active = null;
@@ -1015,7 +1054,7 @@
       const hintEl = $("uv-hint");
       if (hintEl && !finished) {
         if (n < 2) {
-          const message = "已發現 " + n + " / 2" + (n === 1 ? "（還有一處，留意畫面角落）" : "");
+          const message = "已發現 " + n + " / 2" + (n === 1 ? (targets[0].found ? "（還有一處，留意畫面角落）" : "（還有一處，慢慢掃過畫面）") : "");
           if (hintEl.textContent !== message) hintEl.textContent = message;
         } else {
           finished = true;
@@ -1031,14 +1070,13 @@
       mx = (e.clientX - r.left) * W / r.width; my = (e.clientY - r.top) * H / r.height;
     };
     cv.addEventListener("pointermove", move);
-    cv.addEventListener("pointerdown", move);
+    cv.addEventListener("pointerdown", (event) => {
+      move(event);
+      if (event.pointerType !== "mouse") cv.setPointerCapture(event.pointerId);
+    });
+    cv.addEventListener("pointercancel", () => { mx = -999; my = -999; });
     cv.addEventListener("pointerleave", () => { mx = -999; my = -999; });
     requestAnimationFrame(frame);
-  }
-  function scare() {
-    sfx.scare();
-    const f = $("flash"); f.classList.remove("go"); void f.offsetWidth; f.classList.add("go");
-    document.body.classList.add("shake"); setTimeout(() => document.body.classList.remove("shake"), 500);
   }
 
   // ---------------- 機關 5：黃銅三輪密碼匣 ----------------
@@ -1141,17 +1179,34 @@
   }
 
   // ---------------- 卷宗、地圖、提示 ----------------
-  function openFile() {
-    const cells = GD.EVIDENCE.map((e) => hasEv(e.id)
-      ? `<button class="file-cell" data-ev="${e.id}"><img src="${asset(e.image)}" alt=""/><span>${e.id}・${e.title}</span></button>`
-      : `<div class="file-cell locked"><span>${e.id}・？？？</span></div>`).join("");
-    const tl = GD.CASE_TIMELINE.map((n) => (n.evidence === null || hasEv(n.evidence))
-      ? `<li><b>${n.time}</b>　${n.event}<br/><small>${n.detail}</small></li>`
-      : `<li class="locked"><b>？？：？？</b>　尚未查證</li>`).join("");
-    openOverlay(`<div class="file"><h2 class="red-title">卷宗</h2><div class="file-grid">${cells}</div>
-      <button class="ghost-btn file-compare-btn" id="compare-evidence" ${S.evidence.length < 2 ? "disabled" : ""}>比對證物</button><h3>當晚時間軸</h3><ul class="timeline">${tl}</ul>${closeBtn()}</div>`, "wide");
-    $("overlay-box").querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => showEvidence(b.dataset.ev, true)));
-    $("compare-evidence").addEventListener("click", showComparison);
+  function openFile(view = "evidence") {
+    const list = GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) =>
+      `<li><button data-ev="${e.id}"><span>${e.id}</span><span><b>${e.title}</b><small>${e.time_hint}</small></span><span aria-hidden="true">›</span></button></li>`).join("");
+    const timeline = GD.CASE_TIMELINE.filter((entry) => entry.evidence === null || hasEv(entry.evidence))
+      .map((entry) => `<li><b>${entry.time}</b><div>${entry.event}<small>${entry.detail}</small></div></li>`).join("");
+    openOverlay(`<section class="file" aria-labelledby="file-heading">
+      <header class="patrol-header"><h2 id="file-heading">卷宗 <small>${S.evidence.length}／${GD.EVIDENCE.length}</small></h2>${closeBtn()}</header>
+      <div class="file-views" role="group" aria-label="卷宗分類">
+        <button data-file-view="evidence" aria-pressed="${view === "evidence"}">證物</button>
+        <button data-file-view="timeline" aria-pressed="${view === "timeline"}">時間軸</button>
+        ${view === "evidence" && S.evidence.length >= 2 ? '<button id="compare-evidence">比對證物</button>' : ""}
+      </div>
+      ${view === "evidence" ? (list ? `<ul class="file-list">${list}</ul>` : '<p class="hint-line">取得證物後會顯示在這裡。</p>')
+        : `<ul class="file-timeline">${timeline}</ul>`}
+    </section>`, "wide reading-overlay");
+    $("overlay-box").querySelectorAll("[data-file-view]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.fileView === view) return;
+      openFile(b.dataset.fileView);
+      $("overlay-box").querySelector('[aria-pressed="true"]').focus();
+    }));
+    $("overlay-box").querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.ev;
+      showEvidence(id, true, () => {
+        openFile();
+        $("overlay-box").querySelector(`[data-ev="${id}"]`).focus();
+      }, "返回卷宗");
+    }));
+    $("compare-evidence")?.addEventListener("click", showComparison);
   }
   function showComparison() {
     const evidence = GD.EVIDENCE.filter((entry) => hasEv(entry.id));
@@ -1209,15 +1264,15 @@
     if (art.map_museum_cutaway) {
       const spots = Object.entries(MAP_ART_BOXES).map(([id, [x, y, w, h]]) => {
         const seen = S.scenesSeen.includes(id), here = S.scene === id;
-        return `<${seen ? "button" : "div"} class="map-spot ${seen ? "" : "locked"} ${here ? "here" : ""}" ${seen ? `data-go="${id}"` : ""} style="left:${x}%;top:${y}%;width:${w}%;height:${h}%">
+        return `<${seen ? "button" : "div"} ${seen ? `aria-label="${SCENES[id].name}${here ? "，目前位置" : ""}"` : ""} class="map-spot ${seen ? "" : "locked"} ${here ? "here" : ""}" ${seen ? `data-go="${id}"` : ""} style="left:${x}%;top:${y}%;width:${w}%;height:${h}%">
           <span class="map-name">${seen ? SCENES[id].name.replace(/^(2F|1F|B1) /, "") : "？？？"}</span>${here ? `<span class="map-pin">你在這裡</span>` : ""}</${seen ? "button" : "div"}>`;
       }).join("");
-      body = `<div class="map-art"><img src="${art.map_museum_cutaway.src}" alt="美術館剖面圖"/>${spots}</div>`;
+      body = `<div class="map-art"><img src="${art.map_museum_cutaway.src}" alt="由上到下為 2F、1F、B1 的美術館剖面圖"/>${spots}</div>`;
     } else {
       const floors = ["2F", "1F", "B1"].map((fl) => `<div class="map-floor-row"><span class="map-floor-label">${fl}</span>${room(MAP_LAYOUT[fl][0])}<div class="map-stair"></div>${room(MAP_LAYOUT[fl][1])}</div>`).join("");
       body = `<div class="map-building"><div class="map-roof"><span>市立霧港美術館</span></div>${floors}<div class="map-ground"></div></div>`;
     }
-    openOverlay(`<div class="map"><h2 class="red-title">館內地圖</h2>${body}<p class="hint-line">點選去過的房間即可前往。</p>${closeBtn()}</div>`, "wide");
+    openOverlay(`<div class="map"><h2 class="red-title">館內地圖</h2>${body}<p class="hint-line">目前在 ${SCENES[S.scene].name}。點選去過的房間即可前往。</p>${closeBtn()}</div>`, "wide");
     $("overlay-box").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { closeOverlay(); go(b.dataset.go, true); }));
   }
   function nextObjective() {
@@ -1245,20 +1300,21 @@
   let courtLine = null; // 對話框目前顯示的那句 { who, text, tone }
   let pendingQuestion = null;
   function court(tab = courtTab, witnessId = courtWitness, newClue = null) {
-    const previousScroll = tab === "challenge" ? $("overlay-box").querySelector(".challenge-board")?.scrollTop : null;
+    const previousScroll = tab === "challenge" ? $("overlay-box").querySelector(".court-challenge")?.scrollTop : null;
     S.phase = "court"; courtTab = tab; courtWitness = witnessId; save();
     if (tab === "verdict" && S.ending) return ending(0);
     const w = GD.WITNESSES[witnessId];
     const tabs = [["ask", "詢問證人"], ["challenge", `對質 ${S.clues.length}/${GD.REQUIRED_CLUES.length}`], ["verdict", "結案"]]
-      .map(([k, l]) => `<button class="court-tab ${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("");
+      .map(([k, l]) => `<button class="court-tab ${tab === k ? "on" : ""}" data-tab="${k}" aria-current="${tab === k ? "page" : "false"}">${l}</button>`).join("");
     let side = "", line = courtLine, center = "";
     if (tab === "ask") {
       const disabled = pendingQuestion ? "disabled" : "";
       const quick = w.sample_questions.filter(([, req]) => !req || hasEv(req))
         .map(([q]) => `<button class="quick" data-q="${escapeHtml(q)}" ${disabled}>${escapeHtml(q)}</button>`).join("");
-      side = `<div class="court-side"><p class="side-title">提問</p>${quick}
+      side = `<div class="court-side">
         <form class="ask-form" id="ask-form"><input id="ask-input" maxlength="120" placeholder="自己問${w.name}……" autocomplete="off" ${disabled}/><button class="red-btn" ${disabled}>問</button></form>
-        <button class="ghost-btn log-btn" id="log-btn">對話紀錄（${S.chat[witnessId].length}）</button></div>`;
+        ${quick ? `<details class="quick-questions"><summary>快捷提問</summary>${quick}</details>` : ""}
+        <button class="ghost-btn log-btn" id="log-btn">對話紀錄</button></div>`;
       if (pendingQuestion?.wid === witnessId) {
         line = { wid: witnessId, who: w.name, text: "證人正在思考…", tone: "waiting" };
       } else if (!line || line.wid !== witnessId || line.tone === "waiting") {
@@ -1279,28 +1335,28 @@
       const ready = GD.REQUIRED_CLUES.every((c) => S.clues.includes(c));
       if (!ready) {
         line = { who: "審判長", text: `還不能結案：先在「對質」揭穿 ${GD.REQUIRED_CLUES.length} 組矛盾（目前 ${S.clues.length}）。` };
-        center = `<div class="judge-mark">⚖</div>`;
+        center = `<button class="ghost-btn" data-tab="challenge">前往對質</button>`;
       } else {
-        const sus = Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="accuse ${verdictPick.suspect === id ? "on" : ""}" data-sus="${id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("");
-        const rs = Object.entries(GD.FINAL_REASONS).map(([id, t]) => `<button class="testimony ${verdictPick.reason === id ? "on" : ""}" data-r="${id}">${t}</button>`).join("");
-        center = `<div class="accuse-row">${sus}</div>`;
+        const sus = Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="accuse ${verdictPick.suspect === id ? "on" : ""}" data-sus="${id}" aria-pressed="${verdictPick.suspect === id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("");
+        const rs = Object.entries(GD.FINAL_REASONS).map(([id, t]) => `<button class="testimony ${verdictPick.reason === id ? "on" : ""}" data-r="${id}" aria-pressed="${verdictPick.reason === id}">${t}</button>`).join("");
+        center = `<section><h2>指認嫌疑人</h2><div class="accuse-row">${sus}</div></section>`;
         side = `<div class="court-side"><p class="side-title">支持指控的證據鏈</p>${rs}<button class="red-btn" id="verdict-go" ${verdictPick.suspect && verdictPick.reason ? "" : "disabled"}>請審判長裁決</button></div>`;
         line = { who: "審判長", text: "辯方，請指出把《海霧港灣》移出館外的人，並說明你的證據鏈。" };
       }
     }
-    const switcher = tab === "ask" ? `<div class="w-switch">${Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="w-chip ${id === witnessId ? "on" : ""}" data-w="${id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("")}</div>` : "";
+    const switcher = tab === "ask" ? `<div class="w-switch">${Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="w-chip ${id === witnessId ? "on" : ""}" data-w="${id}" aria-pressed="${id === witnessId}"><span>${x.name}</span></button>`).join("")}</div>` : "";
     openOverlay(`
-      <div class="court2${tab === "challenge" ? " court-challenge" : ""}" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')">
+      <div class="court2 court-${tab}" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')">
         <div class="court-top">${tabs}<button class="ghost-btn" data-close>回到現場</button></div>
         ${switcher}
         <div class="court-center">${center}</div>
-        ${side}
         ${tab === "challenge" ? "" : `<div class="vn-dialog ${line.tone || ""}"><span class="vn-plate">${line.who}</span><p ${line.tone === "waiting" ? 'role="status"' : ""}>${escapeHtml(line.text)}</p></div>`}
+        ${side}
       </div>`, "full");
     courtLine = line.tone === "waiting" ? null : line;
     bindCourt(tab, witnessId);
     if (tab === "challenge" && previousScroll != null) {
-      $("overlay-box").querySelector(".challenge-board").scrollTop = newClue ? 0 : previousScroll;
+      $("overlay-box").querySelector(".court-challenge").scrollTop = newClue ? 0 : previousScroll;
     }
   }
   function challengeBoard(line, newClue) {
@@ -1387,16 +1443,14 @@
       const e = evidenceById[b.dataset.info];
       const board = box.querySelector(".challenge-board");
       const previewIndex = Array.from(board.querySelectorAll("[data-info]")).indexOf(b);
-      const scroll = board.scrollTop;
-      openOverlay(`<div class="evidence-card"><p class="kicker">卷宗・${e.id}</p><h2 class="red-title">${e.title}</h2><img src="${asset(e.image)}" alt=""/><p class="time">${e.time_hint}</p><p>${e.detail}</p><button class="ghost-btn close-ov" id="ev-back">回到對質</button></div>`);
-      const back = $("ev-back");
-      back.focus();
-      back.addEventListener("click", () => {
+      const scroll = box.querySelector(".court-challenge").scrollTop;
+      showEvidence(e.id, true, () => {
         court("challenge");
         const board = box.querySelector(".challenge-board");
-        board.scrollTop = scroll;
+        box.querySelector(".court-challenge").scrollTop = scroll;
         board.querySelectorAll("[data-info]")[previewIndex]?.focus({ preventScroll: true });
-      });
+      }, "回到對質");
+      $("evidence-back").focus();
     }));
     box.querySelectorAll("[data-sus]").forEach((b) => b.addEventListener("click", () => { verdictPick.suspect = b.dataset.sus; court("verdict"); }));
     box.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => { verdictPick.reason = b.dataset.r; court("verdict"); }));
@@ -1474,8 +1528,10 @@
       };
       if (!animateEffects()) return showHit();
       board.querySelectorAll("[data-s], [data-e], [data-info]").forEach((button) => { button.disabled = true; });
-      objection();
-      setTimeout(showHit, 900);
+      if (GD.REQUIRED_CLUES.every((id) => S.clues.includes(id))) {
+        objection();
+        setTimeout(showHit, 650);
+      } else showHit();
     } else if (hit) {
       courtLine = { mode: "challenge", who: "審判長", text: "這組矛盾已經指出過了。", tone: "notice" }; court("challenge");
     } else {
@@ -1496,7 +1552,7 @@
   }
   function objection() {
     const f = fx3d();
-    if (f) { f.objection({ text: "異議！" }); return; }
+    if (f) { f.objection({ text: "異議！", duration: 660 }).catch(() => {}); return; }
     const o = document.createElement("div"); o.className = "objection"; o.innerHTML = "<span>異議！</span>";
     const ring = document.createElement("div"); ring.className = "objection-ring"; document.body.appendChild(ring); setTimeout(() => ring.remove(), 900);
     document.body.appendChild(o); setTimeout(() => o.remove(), 1100);
@@ -1516,11 +1572,12 @@
       <div class="pro-band"><p class="pro-chapter">${p.kicker}</p><h2>${p.title}</h2>${p.text.split("\n").map((t) => `<p>${t}</p>`).join("")}</div>
       <div class="pro-actions"><span class="page-no">${i + 1} / ${pages.length}</span>${i > 0 ? `<button class="ghost-btn" id="end-prev">上一張</button>` : ""}${btns}</div></div>`, "full");
     $("end-next")?.addEventListener("click", (e) => {
+      const page = e.currentTarget.closest(".ending-page");
       const f = fx3d(), n = pages[i + 1];
       if (!f || !n || n.reconstruction) return ending(i + 1);
       e.currentTarget.disabled = true;
       const src = n.art ? (art[n.art] ? art[n.art].src : asset(n.fallback)) : asset(n.image);
-      f.reveal({ src, duration: 1400 }).catch(() => {}).finally(() => ending(i + 1)); // 下一張從墨暈裡浮現
+      f.reveal({ src, duration: 1400 }).catch(() => {}).finally(() => { if (page.isConnected) ending(i + 1); }); // 下一張從墨暈裡浮現
     });
     $("end-prev")?.addEventListener("click", () => ending(i - 1));
     $("retry")?.addEventListener("click", () => { S.ending = null; verdictPick = { suspect: null, reason: null }; save(); court("verdict"); });
@@ -1607,8 +1664,10 @@
       // 最後一格：漸暗＋遠處鐵門落鎖聲，再進入展廳
       lockClunk();
       const box = $("overlay-box").querySelector(".prologue");
-      if (box) box.classList.add("fade-out");
-      setTimeout(() => { closeOverlay(); go(S.scene); }, box ? 650 : 0);
+      if (box && animateEffects()) {
+        box.classList.add("fade-out");
+        setTimeout(() => { if (box.isConnected) { closeOverlay(); go(S.scene); } }, 300);
+      } else { closeOverlay(); go(S.scene); }
       return;
     }
     openOverlay(`<div class="prologue ${p.push ? "push" : ""}" style="background-image:url('${asset(p.image)}')">
@@ -1618,10 +1677,11 @@
     // 台詞延遲 0.45 秒浮現
     setTimeout(() => { $("overlay-box").querySelector(".pro-caption")?.classList.add("show"); }, 450);
     $("pro-next").addEventListener("click", (e) => {
+      const page = e.currentTarget.closest(".prologue");
       const f = fx3d(), n = PROLOGUE[i + 1];
       if (!f || !n) return prologue(i + 1);
       e.currentTarget.disabled = true;
-      f.burn({ from: asset(p.image), to: asset(n.image) }).catch(() => {}).finally(() => prologue(i + 1)); // 這張像宣紙一樣燒開，露出下一張
+      f.burn({ from: asset(p.image), to: asset(n.image) }).catch(() => {}).finally(() => { if (page.isConnected && !page.classList.contains("fade-out")) prologue(i + 1); }); // 這張像宣紙一樣燒開，露出下一張
     });
     $("pro-skip").addEventListener("click", () => prologue(99));
     $("pro-prev")?.addEventListener("click", () => prologue(i - 1));
