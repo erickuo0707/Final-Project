@@ -1,18 +1,18 @@
 (() => {
   const GD = window.GAME_DATA;
-  const STORAGE_KEY = "fog_harbor_court_v2";
+  const STORAGE_KEY = "fog_harbor_court_v3";
   const PAGES = ["案件卷宗", "詢問證人", "時間線推理", "證據攻防", "最後推理"];
   const PAGE_GUIDES = {
     案件卷宗:
-      "💡 <b>步驟 1｜6 區域互動解謎搜查</b>：從<b>🏛️ 2F B 展廳</b>出發，動手解開<b>側光角度＋紫外線顯影</b>、<b>中控室密碼鎖（1842）</b>、<b>警報分區開關</b>、<b>修復室 R-07 顯微鏡找碴</b>、<b>複寫聯掀頁</b>與<b>策展人黃銅密碼箱</b>，探索三層樓 6 大空間並收齊卷宗！",
+      "💡 <b>步驟 1｜6 區域互動解謎搜查</b>：從<b>🏛️ 2F B 展廳</b>出發，點擊場景物件、翻閱紀錄並解開六項互動謎題，逐步收集案件證物。提示會提供觀察方向，答案需要由你根據線索推理。",
     詢問證人:
       "💡 <b>步驟 2｜詢問三位證人</b>：點選證人切換對象，可用「快捷追問」或自由輸入問題，觀察誰的說法有破綻。在現場蒐集更多證物會解鎖新的追問。",
     時間線推理:
       "💡 <b>步驟 3｜重建案發時間線</b>：把四張關鍵紀錄放回正確時間，再判斷出庫單和勤務簿「能證明什麼、不能證明什麼」。答錯會逐步給提示，可不限次重試。",
     證據攻防:
-      "💡 <b>步驟 4｜在法庭上提出矛盾</b>：先選一句「說謊或有誤的證詞」，再選一項「能推翻它的證物」，找出 <b>2 項關鍵矛盾</b>。答錯會逐步提示，第三級會揭示正確配對，不會直接判輸。",
+      "💡 <b>步驟 4｜在法庭上提出矛盾</b>：先選一句可能有誤的證詞，再選能核對它的證物，找出 <b>2 項關鍵矛盾</b>。答錯會逐步得到觀察方向，提示不會直接公布配對。",
     最後推理:
-      "💡 <b>步驟 5｜揭開真相並結案</b>：蒐集證物、重建時間線、辨明證據界線並揭穿兩項矛盾後，指出誰移走原畫，並選出能說明原因的證據鏈。",
+      "💡 <b>步驟 5｜完成結案推理</b>：整理證物、時間線與法庭矛盾，選出嫌疑人及支持結論的證據鏈。錯誤結案不會公布真相；成功結案後才會揭曉完整故事。",
   };
 
   const EVIDENCE_BY_ID = Object.fromEntries(GD.EVIDENCE.map((e) => [e.id, e]));
@@ -1035,7 +1035,7 @@
                 • 備註：外框扣具與 B 展廳規格一致，切勿刮損清漆底片。
               </div>
               <div style="margin-top:0.35rem;font-size:0.7rem;color:#7a5e39;">
-                ※ 記下紅筆時間碼 <b>1842</b>，或許能派上用場！
+                ※ 紅筆圈起了一個重要時刻；請比對勤務簿與序章的時間記錄。
               </div>`,
           },
         ]
@@ -1084,7 +1084,7 @@
                 • 仿作編號：<b>R-07</b><br/>
                 • 來源：B1 修復室 R-07 教學臨摹品<br/>
                 • 核對備註：尺寸與《海霧港灣》相符，但無清漆底層人像。<br/>
-                • 暗匣密碼提醒：<b>R - 0 - 7</b>
+                • 桌旁木匣使用三輪轉盤，可對照修復室相關紀錄尋找線索。
               </div>
               <div style="margin-top:0.35rem;font-size:0.71rem;color:#5a4326;">
                 桌旁黃銅雕花木匣的鎖頭刻度，恰好也是三碼編號。
@@ -1166,7 +1166,7 @@
             <button type="button" class="kp-btn enter" data-kp-key="ENT">✓ 解鎖</button>
           </div>
           <button type="button" class="puzzle-hint-btn" data-toggle-hint="#hint-e1">💡 查看密碼線索提示</button>
-          <div class="puzzle-hint-text" id="hint-e1">提示：回想序章或 B1 勤務簿紅筆圈記「＿＿：＿＿，燈光轉暗，第六個人又出現了」的 4 位數字（答案：1842）。</div>
+          <div class="puzzle-hint-text" id="hint-e1">提示：比對序章與 B1 勤務簿中重複出現的時間線索，將時、分合併為四位數後再輸入。</div>
         </div>
       `;
     }
@@ -1229,7 +1229,7 @@
             ${e2Scanning ? "📡 正在掃描分區警示迴路…" : "📡 掃描選定分區的旁路日誌"}
           </button>
           <button type="button" class="puzzle-hint-btn" data-toggle-hint="#hint-e2">💡 查看操作提示</button>
-          <div class="puzzle-hint-text" id="hint-e2">提示：《海霧港灣》位於 2F B 展廳。請單獨撥開「ZONE 2F-B」，保持其餘兩區為 OFF 再按下掃描！</div>
+          <div class="puzzle-hint-text" id="hint-e2">提示：先比對各分區標籤與案發地點，再逐一測試；每次只開啟一個分區，觀察掃描結果。</div>
         </div>
       `;
     }
@@ -1423,8 +1423,8 @@
       const isLocked = (ovId === "E1" && !state.e1Unlocked && !collected) || (ovId === "E2" && !state.e2Unlocked && !collected);
       const lockMsg =
         ovId === "E1"
-          ? "🔐 請先在左側金屬鍵盤輸入 4 位數時間碼（1842）解鎖終端機"
-          : "🎛️ 請先在左側將「ZONE 2F-B」撥動開關切至 ON 並按下掃描還原紀錄";
+          ? "🔐 請先調查館內線索，找出四位數時間碼後再解鎖終端機"
+          : "🎛️ 請根據現場資訊判斷要檢測的警報分區，再掃描還原紀錄";
 
       const rowsHtml = cfg.rows
         .map(
@@ -1492,27 +1492,33 @@
       } else if (obj.puzzle_type === "spot_diff") {
         const cnt = ["d1", "d2", "d3"].filter((k) => state.diffFound[k]).length;
         const locked = cnt < 3 && !checked;
+        const diffDetails = {
+          d1: "畫框邊角露出修復室編號貼條",
+          d2: "中央海霧缺少清漆下的人影",
+          d3: "外框角落留有快速拆換的細微刮痕",
+        };
         leftBlock = `
           <div class="puzzle-panel">
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <span style="font-size:0.78rem;color:#E8C574;font-weight:800;">🔬 顯微鏡找碴｜點出畫上 3 處仿作破綻</span>
               <span style="font-size:0.74rem;color:#7EE787;font-weight:800;">已找出破綻：${cnt} / 3</span>
             </div>
-            <div class="diff-stage ${state.diffHintOn ? "hint-on" : ""}">
+            <div class="diff-stage">
               <img src="assets/prologue_2.jpg" alt="R-07 仿作畫布放大檢視" />
               <button type="button" class="diff-hotspot ${state.diffFound.d1 ? "found" : ""}" data-diff-spot="d1" style="left:64%;top:62%;">${state.diffFound.d1 ? "✓" : ""}</button>
               <button type="button" class="diff-hotspot ${state.diffFound.d2 ? "found" : ""}" data-diff-spot="d2" style="left:34%;top:42%;">${state.diffFound.d2 ? "✓" : ""}</button>
               <button type="button" class="diff-hotspot ${state.diffFound.d3 ? "found" : ""}" data-diff-spot="d3" style="left:78%;top:79%;">${state.diffFound.d3 ? "✓" : ""}</button>
             </div>
-            <button type="button" class="puzzle-hint-btn" data-action="diff-hint">💡 閃爍顯示 3 處可疑位置</button>
+            <button type="button" class="puzzle-hint-btn" data-toggle-hint="#hint-diff">💡 查看比對方向</button>
+            <div class="puzzle-hint-text" id="hint-diff">提示：將現場畫作與舊底片比對，留意畫作細節及修復痕跡是否一致。</div>
           </div>`;
         rightBlock = `
           <div class="board-rows puzzle-locked-rows ${locked ? "is-locked" : ""}">
             <div class="puzzle-lock-veil"><div>🔬 請先在左側畫布上點出全部 3 處仿作破綻，解開修復室結論！</div></div>
             <div class="diff-checklist">
-              <div class="diff-check-item ${state.diffFound.d1 ? "found" : ""}">🔍 破綻 ①：畫布邊角露出修復室編號「R-07」貼條</div>
-              <div class="diff-check-item ${state.diffFound.d2 ? "found" : ""}">🔍 破綻 ②：中央海霧缺少清漆下的第六道女子人影</div>
-              <div class="diff-check-item ${state.diffFound.d3 ? "found" : ""}">🔍 破綻 ③：外框角落留有快速拆換的細微刮痕</div>
+              <div class="diff-check-item ${state.diffFound.d1 ? "found" : ""}">${state.diffFound.d1 ? "🔍 " + diffDetails.d1 : "🔍 可疑位置 1：尚未檢查"}</div>
+              <div class="diff-check-item ${state.diffFound.d2 ? "found" : ""}">${state.diffFound.d2 ? "🔍 " + diffDetails.d2 : "🔍 可疑位置 2：尚未檢查"}</div>
+              <div class="diff-check-item ${state.diffFound.d3 ? "found" : ""}">${state.diffFound.d3 ? "🔍 " + diffDetails.d3 : "🔍 可疑位置 3：尚未檢查"}</div>
             </div>
             <div class="board-row" style="cursor:default;"><div class="board-row-val">${esc(obj.summary)}</div></div>
             <div class="board-unlock-hint">${esc(obj.unlock_msg)}</div>
@@ -1553,11 +1559,11 @@
             </div>
             <button type="button" class="gadget-toggle-btn" data-action="brass-open">${isOpen ? "🔓 木匣蓋已掀開" : "🔓 扣動鎖扣・嘗試開啟黃銅木匣"}</button>
             <button type="button" class="puzzle-hint-btn" data-toggle-hint="#hint-brass">💡 查看密碼提示</button>
-            <div class="puzzle-hint-text" id="hint-brass">提示：林書妍用來調包《海霧港灣》的修復室仿作編號是哪三碼？（答案：R - 0 - 7）</div>
+            <div class="puzzle-hint-text" id="hint-brass">提示：查閱修復室採證與畫框標記，找出仿作使用的修復編號，再依此調整三個轉輪。</div>
           </div>`;
         rightBlock = `
           <div class="board-rows puzzle-locked-rows ${locked ? "is-locked" : ""}">
-            <div class="puzzle-lock-veil"><div>🔐 請先在左側轉盤對齊三碼修復編號（R-0-7）開啟黃銅木匣！</div></div>
+            <div class="puzzle-lock-veil"><div>🔐 請參考修復紀錄與畫框線索推理三輪編號，再嘗試開啟黃銅木匣。</div></div>
             <div style="padding:0.7rem 0.85rem;border-radius:10px;background:rgba(218,183,106,0.12);border:1px solid #8C6D3F;font-size:0.84rem;line-height:1.6;">
               <b>📜 暗匣內藏物品（解鎖後顯現）：</b><br/>
               1. 被紅筆用力圈起的拍賣預展清樣：<b>《海霧港灣》作者：沈景川</b><br/>
@@ -1697,8 +1703,8 @@
             <div class="alert alert-info" style="margin-bottom:0;">
               🗺️ <b>館內三層樓 6 大探索區域</b>：<br/>
               • <b>🏛️ 2F B 展廳</b>：主牆畫框（金色斜射側光＋UV 紫光掃描）<br/>
-              • <b>🕯️ 2F 策展人辦公室</b>：3D 翻頁拍賣目錄與三輪黃銅密碼箱（R-0-7）<br/>
-              • <b>🛡️ 1F 保全中控區</b>：CRT 門禁密碼鎖（1842）與警報撥動開關<br/>
+              • <b>🕯️ 2F 策展人辦公室</b>：3D 翻頁拍賣目錄與三輪黃銅密碼箱<br/>
+              • <b>🛡️ 1F 保全中控區</b>：CRT 門禁終端與警報撥動開關<br/>
               • <b>📦 1F 西側裝卸區</b>：可捲角掀開複寫聯的出庫單<br/>
               • <b>🧹 B1 地下器材室</b>：清潔推車與 3D 立體翻頁勤務簿<br/>
               • <b>🎨 B1 修復室 R-07</b>：仿作畫架顯微鏡找碴與底片燈箱
@@ -2094,7 +2100,7 @@
     return `
       <div class="card" style="margin-bottom:0.9rem;">
         <h2 style="margin:0 0 0.4rem;">🏛️ 最後推理：向法官提出結案陳詞</h2>
-        <p style="margin:0 0 0.85rem;color:#d2c8b7;line-height:1.6;">誰在拍賣前移走原畫？林書妍的進出紀錄、警報旁路、勤務簿怪談和紫外線底片各說明了什麼？請把線索串在一起，也別把空白出庫單當成箱內物品的直接證明。</p>
+        <p style="margin:0 0 0.85rem;color:#d2c8b7;line-height:1.6;">誰在拍賣前移走原畫？門禁與警報紀錄、勤務簿、出庫文件及紫外線鑑定各能說明什麼？請將線索互相核對，也留意空白出庫單不能直接證明箱內物品。</p>
         <div class="grid-3">
           <div class="alert ${evOk ? "alert-ok" : "alert-warn"}" style="margin:0;">${evOk ? "✅" : "⚠️"} <b>證物蒐集</b>：${state.viewedEvidence.length} / ${GD.EVIDENCE.length}</div>
           <div class="alert ${tlOk ? "alert-ok" : "alert-warn"}" style="margin:0;">${tlOk ? "✅" : "⚠️"} <b>時間線與證據範圍</b>：${tlOk ? "已完成" : "尚待完成"}</div>
@@ -2131,7 +2137,7 @@
           </div>
         </div>
         <div>
-          <div class="field-label">👉 2. 哪條證據鏈能說明她為什麼移走原畫？</div>
+          <div class="field-label">👉 2. 哪條證據鏈最能支持你的結案陳詞？</div>
           <div class="radio-group">
             ${Object.entries(GD.FINAL_REASONS)
               .map(
@@ -2636,7 +2642,7 @@
             state.e2Error = "";
             SFX.playUnlockChime();
           } else {
-            state.e2Error = "分區不符：請只撥開「ZONE 2F-B」";
+            state.e2Error = "分區不符：請核對選取區域是否與案發位置相符";
             e2ShakeActive = true;
             SFX.playErrorBuzz();
             setTimeout(() => {
@@ -2664,14 +2670,6 @@
         render();
       };
     });
-    const diffHintBtn = document.querySelector('[data-action="diff-hint"]');
-    if (diffHintBtn)
-      diffHintBtn.onclick = () => {
-        SFX.playUiTick();
-        state.diffHintOn = !state.diffHintOn;
-        render();
-      };
-
     // Brass Lockbox: Ratchet Tumbler Wheels & 3D Lid Opening
     document.querySelectorAll("[data-dial-step]").forEach((b) => {
       b.onclick = () => {
@@ -2859,8 +2857,8 @@
             state.wrongChallenges === 1
               ? "提示 1：比對證詞裡明確提到的時間、地點或系統狀態。"
               : state.wrongChallenges === 2
-              ? "提示 2：『閉館後沒有進入 B 展廳』要對照 E1；『警報沒有被解除』要對照 E2。"
-              : "提示 3：正確配對是「策展人證詞＋E1」和「保全證詞＋E2」。選好後重新提出異議即可繼續。";
+              ? "提示 2：把兩句證詞分開核對，分別查找能直接記錄相關行為或系統狀態的資料。"
+              : "提示 3：先找出每句證詞中可被客觀紀錄驗證的細節，再選最直接對應的證物；提示不會代替你完成配對。";
           state.lastCourtResult = {
             success: false,
             summary: "矛盾不成立",
@@ -2922,9 +2920,8 @@
           };
         } else {
           SFX.playObjection(false);
-          let body = "你找到了正確的嫌疑人，卻沒有選出能串起全案的正確證據鏈；法官裁定證據不足。";
-          if (!complete) body = "卷宗仍有關鍵證物未讀或矛盾尚未在法庭上揭穿，法官認為你的結論程序與證據不足。";
-          else if (state.finalSuspect !== GD.CULPRIT_ID) body = "你的指控與門禁紀錄、警報旁路及拍賣預展出庫紀錄無法互相印證；法官駁回你的結論。";
+          let body = "法官認為目前提交的結論與證據鏈不足以完成證明。重新檢查證詞、時間線與各項紀錄後再試；完整真相會在成功結案後揭曉。";
+          if (!complete) body = "卷宗仍有必要的證物或推理步驟尚未完成，法官認為目前的結案程序與證據不足。";
           state.ending = {
             success: false,
             title: "證據不足，結案失敗",
