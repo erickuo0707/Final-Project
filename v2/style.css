@@ -385,20 +385,40 @@ body.fx-on #scene-img { visibility: hidden; }
 .objection-ring { position: fixed; left: 50%; top: 40%; z-index: 29; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 6px solid rgba(255, 90, 90, .8); pointer-events: none; animation: obj-ring .9s ease-out forwards; }
 @keyframes obj-ring { to { transform: scale(40); opacity: 0; border-width: 1px; } }
 
-/* 監視器回放 */
-.cctv { text-align: center; }
-.cctv-screen { position: relative; width: min(84vw, 760px); aspect-ratio: 16 / 9; margin: 10px auto; background: url("../assets/v2/fx/story/cctv_frames.png") 0 0 / 400% 100% no-repeat #000; box-shadow: 0 0 0 3px #1b1b1b, 0 0 0 5px #3a3a3a, 0 10px 30px rgba(0, 0, 0, .8); filter: contrast(1.1); overflow: hidden; }
-.cctv-screen::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .04) 0 1px, transparent 1px 3px); animation: cctv-roll 4s linear infinite; pointer-events: none; }
-@keyframes cctv-roll { to { background-position: 0 60px; } }
-.cctv-rec { position: absolute; left: 5%; top: 6%; color: #ff4a4a; font: 600 clamp(11px, 1.6vw, 15px) monospace; letter-spacing: .1em; animation: blink 1s steps(2) infinite; }
-.cctv-time { position: absolute; right: 5%; bottom: 6%; padding: 1px 6px; color: #e8f2e8; background: #0c0c0c; font: 600 clamp(11px, 1.6vw, 16px) monospace; letter-spacing: .08em; }
+/* 錄影回放台 */
+.dvr { text-align: center; }
+.dvr-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 14px; width: 100%; margin: 10px auto; text-align: left; }
+.cctv-screen { position: relative; aspect-ratio: 16 / 9; background: url("../assets/v2/fx/story/cctv_frames.png") 0 0 / 400% 100% no-repeat #000; box-shadow: 0 0 0 3px #161616, 0 0 0 5px #333, 0 10px 30px rgba(0, 0, 0, .8); filter: contrast(1.15) brightness(.95) sepia(.25) hue-rotate(60deg) saturate(.6); overflow: hidden; }
+.cctv-screen::before { content: ""; position: absolute; inset: 0; z-index: 2; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .65)), repeating-linear-gradient(to bottom, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px); pointer-events: none; }
+.cctv-screen::after { content: ""; position: absolute; left: 0; right: 0; height: 18%; z-index: 2; background: linear-gradient(transparent, rgba(255, 255, 255, .06), transparent); animation: roll-bar 5s linear infinite; pointer-events: none; }
+@keyframes roll-bar { from { top: -20%; } to { top: 110%; } }
+.cctv-noise { position: absolute; inset: -50%; z-index: 1; background: url("../assets/v2/fx/tex/film_grain.png"); opacity: .35; mix-blend-mode: screen; animation: noise .5s steps(5) infinite; }
+@keyframes noise { 20% { transform: translate(-7%, 4%); } 40% { transform: translate(5%, -6%); } 60% { transform: translate(-3%, 7%); } 80% { transform: translate(6%, 2%); } }
+.cctv-screen.glitch { animation: glitch .22s steps(3); }
+@keyframes glitch { 0% { transform: translateX(-6px) skewX(4deg); filter: contrast(1.6) brightness(1.4) saturate(0); } 50% { transform: translateX(5px); } 100% { transform: none; } }
+/* HUD 底色蓋住素材上預留的白色方塊 */
+.cctv-hud { position: absolute; z-index: 3; padding: 3px 8px; color: #dfe9df; background: #0b0d0b; font: 600 clamp(10px, 1.3vw, 14px) / 1.3 ui-monospace, Consolas, monospace; letter-spacing: .06em; white-space: nowrap; }
+.cctv-hud.tl { left: 3%; top: 6%; } .cctv-hud.tl i { display: inline-block; width: .6em; height: .6em; margin-right: .5em; border-radius: 50%; background: #ff3b3b; animation: blink 1s steps(2) infinite; }
+.cctv-hud.br { right: 3%; bottom: 6%; min-width: 34%; text-align: right; }
+.cctv-hud.tr { right: 3%; top: 6%; color: #9fb79f; }
 @keyframes blink { 50% { opacity: 0; } }
+.dvr-bar { position: relative; height: 8px; margin-top: 12px; background: #1e1715; border: 1px solid #3a2a24; }
+.dvr-bar i { position: absolute; top: -4px; width: 2px; height: 14px; background: #9a8a7a; }
+.dvr-bar i.key { width: 3px; background: #ff4a50; box-shadow: 0 0 6px var(--red-glow); }
+.dvr-head { position: absolute; top: -1px; bottom: -1px; left: 0; width: 2px; background: #fff; box-shadow: 0 0 6px #fff; }
+.dvr-ticks { display: flex; justify-content: space-between; margin-top: 4px; font: 12px ui-monospace, Consolas, monospace; color: #8a7a6a; }
+.dvr-log { padding: 10px 12px; background: #070908; border: 1px solid #2a3a2a; font: 13px / 1.55 ui-monospace, Consolas, "Noto Sans TC", monospace; color: #a9c4a9; overflow: auto; max-height: min(52vh, 420px); }
+.dvr-log-title { margin: 0 0 8px; padding-bottom: 6px; color: #6f8a6f; border-bottom: 1px dashed #2a3a2a; letter-spacing: .08em; }
+.dvr-log ol { margin: 0; padding: 0; list-style: none; }
+.dvr-log li { margin-bottom: 9px; padding: 2px 0 2px 6px; animation: log-in .35s ease-out; }
+.dvr-log li b { margin-right: 8px; color: #dfe9df; }
+.dvr-log li span + * , .dvr-log li { word-break: break-word; }
+.dvr-log li span { color: #6f8a6f; }
+.dvr-log li em { display: block; font-style: normal; }
+.dvr-log li.key { color: #ffd2c8; background: rgba(163, 38, 43, .25); box-shadow: -3px 0 0 #ff4a50; }
+@keyframes log-in { from { opacity: 0; transform: translateX(-6px); } }
+@media (max-width: 900px), (max-height: 560px) { .dvr-grid { grid-template-columns: 1fr; } .dvr-log { max-height: 26vh; } }
 
-/* 標題畫面：三層視差 */
-.title-layers { position: absolute; inset: 0; overflow: hidden; }
-.title-layer { position: absolute; inset: -4%; background: center / cover no-repeat; transition: transform .25s ease-out; }
-.title-layer.mid { animation: lamp 6s infinite; }
-.title-layer.fg { animation: fog-drift 18s ease-in-out infinite alternate; }
-@keyframes lamp { 0%, 100% { filter: brightness(1); } 46% { filter: brightness(1); } 47% { filter: brightness(.55); } 49% { filter: brightness(1.05); } 51% { filter: brightness(.7); } 53% { filter: brightness(1); } }
-@keyframes fog-drift { to { background-position: 60% 50%; } }
-.title-screen.layered::before { background: radial-gradient(ellipse at 50% 40%, rgba(5, 2, 2, .25), rgba(5, 2, 2, .7) 75%); }
+/* 標題畫面：背景改由 fx.js 以 B 展廳 shader 繪製 */
+.title-screen .fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.title-screen.fx-title::before { background: radial-gradient(ellipse at 50% 45%, rgba(5, 2, 2, .35), rgba(5, 2, 2, .78) 70%); }

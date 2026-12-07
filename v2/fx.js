@@ -225,15 +225,20 @@ void main() {
   let enteredAt = null, lastScene = null;
   function frame(ms) {
     requestAnimationFrame(frame);
-    const id = window.__v2?.state?.scene;
-    const titleUp = !document.getElementById("title-screen")?.classList.contains("hidden");
-    const st = id && !titleUp ? sceneTex(id) : null;
+    // 標題畫面時，把 canvas 移進標題層，背景直接用 B 展廳（含玻璃人影）
+    const ts = document.getElementById("title-screen");
+    const titleUp = ts && !ts.classList.contains("hidden");
+    const id = titleUp ? "gallery" : window.__v2?.state?.scene;
+    if (titleUp && cv.parentNode !== ts) { ts.prepend(cv); ts.classList.add("fx-title"); }
+    if (!titleUp && cv.parentNode === ts) { img.after(cv); ts.classList.remove("fx-title"); }
+    const st = id ? sceneTex(id) : null;
     const on = !!st;
-    document.body.classList.toggle("fx-on", on);
+    document.body.classList.toggle("fx-on", on && !titleUp);
     cv.style.display = on ? "block" : "none";
     if (!on) { enteredAt = null; return; }
     const t = ms / 1000;
-    if (id !== lastScene || enteredAt === null) { enteredAt = t; lastScene = id; }
+    const key = (titleUp ? "title:" : "") + id;
+    if (key !== lastScene || enteredAt === null) { enteredAt = titleUp ? t - 1.6 : t; lastScene = key; } // 標題不播墨暈
     const c = CONF[id];
     const dpr = Math.min(devicePixelRatio || 1, 1.5);
     const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
@@ -258,22 +263,3 @@ void main() {
   }
 })();
 
-// 標題畫面三層視差（不需要 WebGL）
-(() => {
-  const ts = document.getElementById("title-screen");
-  if (!ts) return;
-  const P = "../assets/v2/fx/story/";
-  const layers = [["bg", 8], ["mid", 20], ["fg", 38]];
-  const probe = new Image();
-  probe.onload = () => {
-    const box = document.createElement("div"); box.className = "title-layers";
-    layers.forEach(([n]) => { const d = document.createElement("div"); d.className = `title-layer ${n}`; d.style.backgroundImage = `url("${P}title_${n}.png")`; box.appendChild(d); });
-    ts.prepend(box); ts.classList.add("layered");
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    ts.addEventListener("pointermove", (e) => {
-      const x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5;
-      box.querySelectorAll(".title-layer").forEach((el, i) => { const d = layers[i][1]; el.style.transform = `translate(${-x * d * 2}px, ${-y * d}px)`; });
-    });
-  };
-  probe.src = P + "title_bg.png";
-})();

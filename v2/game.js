@@ -456,21 +456,50 @@
     }));
   }
 
-  // 主機解鎖後播放 18:42 的入口監視器畫面（4 格循環），收進卷宗後得到 E1
+  // 主機解鎖後的錄影回放台：左邊入口監視器（2 倍速循環），右邊門禁紀錄同步列出；收進卷宗得到 E1
+  // 紀錄內容只用 E1 已有的事實：18:42 林書妍本人刷卡進入 B 展廳、夜間側光亮起、玻璃浮出人影
   function playCCTV() {
-    const frames = [["18:41:57", 1100], ["18:42:03", 1300], ["18:42:06", 1500], ["18:42:15", 1100]];
-    openOverlay(`<div class="cctv"><p class="kicker">門禁監控主機・2F B 展廳入口・CAM 03</p>
-      <div class="cctv-screen" id="cctv"><span class="cctv-rec">● REC</span><span class="cctv-time" id="cctv-time"></span></div>
-      <p class="hint-line">18:42，一個長髮的人影在讀卡機前刷了卡——紀錄顯示是策展人的識別證。</p>
+    const T0 = 18 * 3600 + 41 * 60 + 55, LEN = 20, SPEED = 2; // 18:41:55 起播 20 秒
+    const FR = [0, 5, 10, 15];                                // 各畫格開始的秒數
+    const LOG = [
+      [3, "CAM03", "入口偵測到移動"],
+      [8, "ACS", "讀卡　2F B 展廳入口　持卡人：林書妍（策展人）　通過", "key"],
+      [9, "LIGHT", "B 展廳夜間側光　開啟"],
+      [11, "CAM03", "影像比對：與持卡人本人相符", "key"],
+      [12, "CAM02", "畫作玻璃出現反光人影（保全備註：第六個人？）"],
+    ];
+    const hms = (t) => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map((n) => String(n).padStart(2, "0")).join(":");
+    openOverlay(`<div class="dvr"><p class="kicker">門禁監控主機・錄影回放</p>
+      <div class="dvr-grid">
+        <div class="dvr-video"><div class="cctv-screen" id="cctv"><div class="cctv-noise"></div>
+          <span class="cctv-hud tl"><i></i>REC　CAM 03　2F B 展廳入口</span><span class="cctv-hud br" id="cctv-time"></span><span class="cctv-hud tr">▶ ×${SPEED}</span></div>
+          <div class="dvr-bar"><div class="dvr-head" id="dvr-head"></div>${LOG.map(([t, , , k]) => `<i class="${k || ""}" style="left:${(t / LEN) * 100}%"></i>`).join("")}</div>
+          <div class="dvr-ticks"><span>${hms(T0)}</span><span>${hms(T0 + LEN)}</span></div></div>
+        <div class="dvr-log"><p class="dvr-log-title">門禁／感測紀錄　2026-11-08</p><ol id="dvr-log"></ol></div>
+      </div>
+      <p class="hint-line" id="dvr-hint">注意 18:42 那一筆讀卡紀錄。</p>
       <button class="red-btn close-ov" data-close id="cctv-take">收進卷宗</button></div>`, "wide");
-    let i = 0;
-    const step = () => {
+    const start = performance.now(); let lastFrame = -1, shown = 0;
+    const tick = (now) => {
       const scr = $("cctv"); if (!scr) return;
-      scr.style.backgroundPosition = `${i * 100 / 3}% 0`; $("cctv-time").textContent = `2026-11-08  ${frames[i][0]}`;
-      tone(1200, 0.02, "square", 0.015);
-      setTimeout(step, frames[i][1]); i = (i + 1) % frames.length;
+      const t = (((now - start) / 1000) * SPEED) % LEN, sec = Math.floor(t);
+      const f = FR.filter((x) => x <= t).length - 1;
+      if (f !== lastFrame) {
+        scr.style.backgroundPosition = `${f * 100 / 3}% 0`; lastFrame = f;
+        scr.classList.remove("glitch"); void scr.offsetWidth; scr.classList.add("glitch");
+      }
+      $("cctv-time").textContent = `2026-11-08　${hms(T0 + sec)}`;
+      $("dvr-head").style.left = `${(t / LEN) * 100}%`;
+      const due = LOG.filter(([lt]) => lt <= t).length;
+      if (due < shown) { shown = 0; $("dvr-log").innerHTML = ""; }       // 循環重播時清空
+      while (shown < due) {
+        const [lt, src, msg, k] = LOG[shown++];
+        $("dvr-log").insertAdjacentHTML("beforeend", `<li class="${k || ""}"><b>${hms(T0 + lt)}</b><span>${src}</span><em>${msg}</em></li>`);
+        tone(k ? 880 : 1300, 0.03, "square", 0.015);
+      }
+      requestAnimationFrame(tick);
     };
-    step();
+    requestAnimationFrame(tick);
     $("cctv-take").addEventListener("click", () => setTimeout(() => { addEvidence("E1"); narrate("主機解鎖了。辦公桌抽屜傳來一聲電子鎖彈開的聲響。"); }, 30));
   }
 
