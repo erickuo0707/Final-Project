@@ -320,52 +320,104 @@ button.map-spot:hover { box-shadow: inset 0 0 0 2px rgba(214, 160, 90, .8); }
 .map-spot .map-name { background: rgba(0, 0, 0, .65); }
 .map-spot.locked .map-name { position: absolute; inset: auto 0 40% 0; background: none; color: #6a5a4a; text-align: center; }
 
-/* 對質板 */
-.challenge-board { position: absolute; left: 50%; transform: translateX(-50%); top: 0; bottom: 0; width: min(96vw, 1180px); overflow: auto; padding: 4px 8px 12px; }
-.court-center:has(.challenge-board) { left: 16px; right: 16px; top: 62px; bottom: 150px; display: block; }
-.clue-progress { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
-.clue-slot { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; font-size: 13px; line-height: 1.6; color: #8a7a6a; background: rgba(14, 8, 6, .8); border: 1px dashed #4a3026; }
-.clue-slot.done { color: #f3e2d2; border: 1px solid rgba(214, 160, 90, .6); background: rgba(40, 18, 10, .85); }
-.clue-no { flex: none; padding: 1px 8px; color: #fff; background: #4a2a24; letter-spacing: .1em; }
-.clue-slot.done .clue-no { background: #a3262b; }
-.step-title { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; font-size: 16px; letter-spacing: .08em; color: #f3e2d2; text-shadow: 0 1px 3px #000; }
-.step-title.dim { color: #7a6a5a; }
-.step-no { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 50%; background: var(--red); color: #fff; font-size: 14px; }
-.step-title.dim .step-no { background: #3a2a24; }
-.t-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.t-card { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 10px; text-align: left; line-height: 1.6; font-size: 14px; color: #2a1a12; background: linear-gradient(#ece1ca, #d8c8a8); border: 0; box-shadow: 0 3px 10px rgba(0, 0, 0, .6); }
-.t-card img { width: 56px; height: 70px; object-fit: cover; object-position: top; flex: none; }
-.t-card b { display: block; color: #7d1416; letter-spacing: .15em; }
-.t-card small { display: block; margin-bottom: 2px; color: #6a5040; font-size: 12px; }
-.t-card:hover:not(:disabled) { box-shadow: 0 0 0 2px rgba(214, 160, 90, .9), 0 3px 10px rgba(0, 0, 0, .6); }
-.t-card.on { box-shadow: 0 0 0 3px #ff4a50, 0 0 18px var(--red-glow); transform: translateY(-2px); }
-.t-card.broken { opacity: .55; cursor: default; }
-.stamp { position: absolute; right: 10px; top: 8px; padding: 2px 10px; font-weight: 700; color: #a3262b; border: 2px solid #a3262b; transform: rotate(-10deg); letter-spacing: .15em; }
-.e-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-.e-card { position: relative; display: flex; flex-direction: column; background: rgba(14, 8, 6, .9); border: 1px solid #5a2a24; transition: transform .15s, box-shadow .15s; }
-.e-card:hover:not(.off) { transform: translateY(-3px); box-shadow: 0 0 0 2px #ff4a50, 0 0 16px var(--red-glow); }
-.e-card.off { opacity: .45; }
-.e-main { display: flex; flex-direction: column; gap: 3px; padding: 0 0 8px; text-align: left; color: var(--ink); background: none; border: 0; }
-.e-main:disabled { cursor: not-allowed; }
-.e-main img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
-.e-main b { padding: 0 8px; font-size: 14px; line-height: 1.4; }
-.e-main small { padding: 0 8px; font-size: 12px; color: var(--gold); }
-.e-id { position: absolute; left: 6px; top: 6px; padding: 1px 6px; font-size: 12px; color: #fff; background: rgba(125, 20, 22, .9); }
-.e-info { position: absolute; right: 6px; top: 6px; padding: 2px 8px; font-size: 12px; color: var(--ink); background: rgba(0, 0, 0, .7); border: 1px solid rgba(201, 163, 90, .6); }
-@media (max-width: 900px), (max-height: 560px) {
-  .t-row { grid-template-columns: 1fr; }
-  .e-row { grid-template-columns: repeat(3, 1fr); }
-  .court-center:has(.challenge-board) { top: 58px; }
-  .clue-progress { display: none; }
-  .step-title { margin: 4px 0 6px; font-size: 14px; }
-  .t-card { padding: 6px 8px; font-size: 13px; }
-  .t-card img { width: 40px; height: 50px; }
+/* 對質案卷 */
+.court-challenge::before { background: rgba(9, 7, 6, .91); }
+.court-challenge .court-top { gap: 4px; z-index: 2; }
+.court-challenge .court-tab,
+.court-challenge .court-top .ghost-btn {
+  padding: 8px 12px; border: 1px solid transparent; background: transparent;
+  color: #cfc2b2; font-size: 14px; letter-spacing: 0; white-space: nowrap;
 }
+.court-challenge .court-tab.on { color: #faede0; border-bottom-color: #c87b70; }
+.court-challenge .court-tab:hover,
+.court-challenge .court-top .ghost-btn:hover { background: #27201a; color: #fff1e3; }
+.court-challenge .court-center {
+  inset: 62px 0 0; display: block; overflow-y: auto;
+}
+.challenge-board {
+  width: min(100%, 1056px); height: 100%; margin: 0 auto;
+  padding: 16px clamp(12px, 3vw, 32px) 30px; overflow: auto;
+  color: #f3e7d8; font-family: system-ui, "Noto Sans TC", sans-serif;
+  scrollbar-color: #604b3f transparent; scrollbar-width: thin;
+}
+.challenge-grid {
+  display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 0; background: #191512; border: 1px solid #39302a; border-radius: 7px;
+}
+.challenge-grid > section { min-width: 0; padding: clamp(12px, 2.4vw, 26px); }
+.challenge-grid > section + section { border-left: 1px solid #39302a; }
+.challenge-board h2 { margin: 0 0 14px; font-size: 17px; font-weight: 650; line-height: 1.4; }
+.challenge-board button { font: inherit; }
+.challenge-board button:focus-visible,
+.challenge-board h2:focus-visible {
+  outline: 2px solid #e0bd9d; outline-offset: 2px;
+}
+.challenge-statement {
+  display: block; width: 100%; margin: 0 0 5px; padding: 11px 12px; border: 1px solid transparent;
+  border-bottom-color: #39302a; color: inherit; background: transparent; text-align: left;
+}
+.challenge-statement:last-child { margin-bottom: 0; border-bottom-color: transparent; }
+.challenge-statement:not(:disabled):hover,
+.challenge-evidence:not(:disabled):hover { background: #262019; }
+.challenge-statement[aria-pressed="true"] {
+  background: #2c1e1a; border-color: #88564d; border-radius: 4px;
+  box-shadow: inset 3px 0 #c87b70;
+}
+.challenge-statement:disabled { color: #c4b5a6; cursor: default; }
+.statement-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+.statement-heading b { font-size: 15px; font-weight: 650; }
+.statement-heading small, .statement-status { color: #bdac9b; font-size: 12px; }
+.statement-status { margin-left: auto; color: #e4a99c; }
+.statement-text { display: block; margin-top: 6px; font-size: 15px; line-height: 1.65; }
+.challenge-evidence-list, .challenge-confirmed ul { list-style: none; margin: 0; padding: 0; }
+.challenge-evidence-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch;
+  border-bottom: 1px solid #39302a;
+}
+.challenge-evidence-row:last-child { border-bottom: 0; }
+.challenge-evidence {
+  display: flex; align-items: center; gap: 9px; min-width: 0; padding: 10px 5px 10px 0;
+  border: 0; color: inherit; background: none; text-align: left;
+}
+.challenge-evidence:disabled { cursor: default; }
+.challenge-evidence-id { flex: none; color: #bdac9b; font: 13px ui-monospace, monospace; }
+.challenge-evidence-text { flex: 1 1 auto; min-width: 0; }
+.challenge-evidence-text b { display: block; font-size: 14px; font-weight: 620; line-height: 1.45; overflow-wrap: anywhere; }
+.challenge-evidence-text small { display: block; margin-top: 3px; color: #bdac9b; font-size: 12px; line-height: 1.4; }
+.challenge-board .challenge-preview { align-self: stretch; padding: 0 6px; border: 0; color: #dacebe; background: none; font-size: 13px; }
+.challenge-preview:hover { color: #fff0db; text-decoration: underline; }
+.evidence-action { flex: none; padding: 4px 6px; border: 1px solid #685548; border-radius: 3px; color: #e5cbb4; font-size: 12px; }
+.challenge-reaction {
+  display: flex; align-items: baseline; gap: 12px; margin-top: 14px; padding: 12px 16px;
+  border-left: 2px solid #58483b; background: #191512; font-size: 14px; line-height: 1.65;
+}
+.challenge-reaction b { flex: none; color: #d0bca8; font-weight: 650; }
+.challenge-reaction p { margin: 0; }
+.challenge-reaction.hit, .challenge-reaction.miss { border-color: #c87b70; }
+.challenge-confirmed { margin-top: 22px; }
+.confirmed-pair { padding: 9px 0; border-top: 1px solid #39302a; font-size: 14px; }
+.pair-names { display: flex; gap: 10px; align-items: center; }
+.pair-names b { flex: none; font-weight: 650; }
+.pair-names i { flex: 0 0 24px; background: #bb7064; height: 1px; transform-origin: left; }
+.pair-summary { display: block; margin-top: 4px; color: #bdac9b; font-size: 13px; line-height: 1.6; }
+.pair-recent .pair-names i { animation: pair-drawn .38s ease-out both; }
+@keyframes pair-drawn { from { transform: scaleX(0); } }
+.no-fx .pair-recent .pair-names i { animation: none; }
+@media (prefers-reduced-motion: reduce) { .pair-recent .pair-names i { animation: none; } }
+@media (max-width: 720px) {
+  .court-challenge .court-top { left: 6px; right: 6px; top: 7px; }
+  .court-challenge .court-tab, .court-challenge .court-top .ghost-btn { padding-inline: 6px; font-size: 13px; }
+  .court-challenge .court-center { top: 47px; }
+  .challenge-board { padding-top: 9px; }
+  .challenge-grid { grid-template-columns: minmax(0, 1fr); }
+  .challenge-grid > section + section { border-left: 0; border-top: 1px solid #39302a; }
+  .challenge-reaction { gap: 8px; padding: 10px; }
+}
+
 /* 小螢幕時立繪會往上長到分頁列，不讓它擋住點擊 */
 .court-center { pointer-events: none; }
 .court-center > * { pointer-events: auto; }
 .court-center > .stand { pointer-events: none; }
-@media (min-width: 700px) and (max-height: 560px) { .t-row { grid-template-columns: repeat(3, 1fr); } .t-card img { display: none; } }
 /* Shader 特效層（fx.js）：啟用時以 canvas 取代場景圖 */
 .fx-canvas { pointer-events: none; }
 body.fx-on #scene-img { visibility: hidden; }
@@ -421,7 +473,7 @@ body.fx-on #dust { display: none; }
 /* 獲得證物：金色光芒與圖片浮出 */
 .evidence-card.fresh { position: relative; overflow: clip; } /* 光芒不撐出捲軸 */
 /* 捲軸配合深色介面 */
-.overlay-box, .dvr-log, .challenge-board { scrollbar-color: #5a2a24 transparent; scrollbar-width: thin; }
+.overlay-box, .dvr-log { scrollbar-color: #5a2a24 transparent; scrollbar-width: thin; }
 .evidence-card.fresh::before { content: ""; position: absolute; left: 50%; top: 45%; width: 160%; aspect-ratio: 1; transform: translate(-50%, -50%); z-index: -1; pointer-events: none;
   background: repeating-conic-gradient(rgba(255, 210, 130, .22) 0 6deg, transparent 6deg 18deg); -webkit-mask-image: radial-gradient(circle, #000 10%, transparent 60%); mask-image: radial-gradient(circle, #000 10%, transparent 60%);
   animation: rays 2.4s ease-out forwards; }
@@ -513,26 +565,6 @@ body.fx-on #dust { display: none; }
 }
 @keyframes open-box-lid { 52% { opacity: 1; } to { transform: rotateX(95deg); opacity: 0; visibility: hidden; } }
 
-/* 對質筆記 */
-.challenge-pairs { position: relative; }
-.court-links { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
-.t-card.broken.linked { opacity: .83; }
-.e-card.off.linked { opacity: .85; }
-.e-card.linked { border-color: #ca695e; }
-.t-card .stamp {
-  position: static; align-self: flex-end; flex: none; margin: 0 4px 2px 0;
-  font-size: 11px; padding: 2px 4px; white-space: nowrap;
-}
-.t-card:has(.stamp) { flex-wrap: wrap; }
-.t-card .t-body { flex: 1 1 95px; }
-.stamp-fresh { animation: contradiction-stamp .24s ease-out .45s both; }
-.new-clue { animation: clue-confirmed .65s ease-out .3s both; }
-@keyframes contradiction-stamp {
-  from { opacity: 0; transform: rotate(-17deg) scale(1.3); }
-  to { opacity: 1; transform: rotate(-10deg) scale(1); }
-}
-@keyframes clue-confirmed { 45% { border-color: #f3b09b; background: #522221; } }
-
 /* 真相重建 */
 .reconstruction-views, .reconstruction-still { position: absolute; inset: 0; overflow: hidden; }
 .reconstruction-still {
@@ -549,12 +581,12 @@ body.fx-on #dust { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .hotspot::before, .cctv-film { transition: none; }
-  .hotspot.spot-tap::before, .stamp-fresh, .new-clue, .box-lid, .reconstruction,
+  .hotspot.spot-tap::before, .box-lid, .reconstruction,
   .reconstruction-still, .dvr-log li, .cctv-noise, .cctv-screen::after, .cctv-hud i { animation: none; }
   .box-lid { visibility: hidden; }
 }
 .no-fx .hotspot::before, .no-fx .cctv-film { transition: none; }
-.no-fx .stamp-fresh, .no-fx .new-clue, .no-fx .reconstruction, .no-fx .reconstruction-still,
+.no-fx .reconstruction, .no-fx .reconstruction-still,
 .no-fx .dvr-log li, .no-fx .cctv-noise, .no-fx .cctv-screen::after, .no-fx .cctv-hud i { animation: none; }
 
 .alarm-sweep {

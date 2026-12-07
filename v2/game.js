@@ -540,14 +540,11 @@
 
   // ---------------- 覆蓋層 ----------------
   function openOverlay(html, cls = "") {
-    clearOverlayEffects();
     $("overlay-box").className = "overlay-box " + cls;
     $("overlay-box").innerHTML = html;
     $("overlay").classList.remove("hidden");
   }
-  let clearOverlayEffects = () => {};
   function closeOverlay() {
-    clearOverlayEffects();
     $("overlay").classList.add("hidden"); $("overlay-box").innerHTML = ""; render();
   }
   const closeBtn = (label = "返回") => `<button class="ghost-btn close-ov" data-close>${label}</button>`;
@@ -1238,33 +1235,12 @@
       center = portraitStage(witnessId);
     }
     if (tab === "challenge") {
-      // 對質板：上方進度 → ① 選證言 → ② 出示證物；對話框顯示審判長／證人的反應
-      const solved = Object.entries(GD.CORRECT_CHALLENGES).filter(([, hit]) => S.clues.includes(hit.clue_id));
-      const brokenStmt = new Set(solved.map(([pair]) => pair.split("|")[0]));
-      const latestStatement = solved.find(([, hit]) => hit.clue_id === newClue)?.[0].split("|")[0];
-      const progress = GD.REQUIRED_CLUES.map((cid, i) => {
-        const done = S.clues.includes(cid);
-        const entry = Object.values(GD.CORRECT_CHALLENGES).find((v) => v.clue_id === cid);
-        return `<div class="clue-slot ${done ? "done" : ""}${cid === newClue ? " new-clue" : ""}"><span class="clue-no">矛盾${"一二三四"[i]}</span><span>${done ? entry.summary : "尚未揭穿"}</span></div>`;
-      }).join("");
-      const stmts = Object.entries(GD.STATEMENTS).map(([id, st]) => {
-        const wit = GD.WITNESSES[st.witness_id], broken = brokenStmt.has(id);
-        const justBroken = latestStatement === id;
-        return `<button class="t-card ${pick.stmt === id ? "on" : ""} ${broken ? "broken" : ""}" data-s="${id}" ${broken ? "disabled" : ""}>
-          <img src="${asset(wit.image)}" alt=""/><span class="t-body"><b>${st.witness_name}</b><small>${wit.role}</small>「${st.text}」</span>${broken ? `<span class="stamp${justBroken ? " stamp-fresh" : ""}">矛盾成立</span>` : ""}</button>`;
-      }).join("");
-      const evs = GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) => `<div class="e-card ${pick.stmt ? "" : "off"}">
-          <button class="e-main" data-e="${e.id}" ${pick.stmt ? "" : "disabled"}><img src="${asset(e.image)}" alt=""/><span class="e-id">${e.id}</span><b>${e.title}</b><small>${e.time_hint}</small></button>
-          <button class="e-info" data-info="${e.id}" title="看證物內容">內容</button></div>`).join("");
-      center = `<div class="challenge-board">
-        <div class="clue-progress">${progress}</div>
-        <div class="challenge-pairs">
-        <p class="step-title"><span class="step-no">1</span>選一段你認為有矛盾的證言</p>
-        <div class="t-row">${stmts}</div>
-        <p class="step-title ${pick.stmt ? "" : "dim"}"><span class="step-no">2</span>${pick.stmt ? `出示能推翻「${GD.STATEMENTS[pick.stmt].witness_name}」證言的證物（點證物即出示）` : "先選好證言，再出示證物"}</p>
-        <div class="e-row">${evs}</div>
-        <canvas class="court-links" aria-hidden="true"></canvas></div></div>`;
-      if (!line || line.mode !== "challenge") line = { mode: "challenge", who: "審判長", text: pick.stmt ? "請出示能推翻這段證言的證物。" : `辯方，請指出證言與證物的矛盾。（還需 ${GD.REQUIRED_CLUES.length - S.clues.length} 組）` };
+      if (!line || line.mode !== "challenge") {
+        line = { mode: "challenge", who: "審判長", text: pick.stmt
+          ? "請出示能推翻這段證言的證物。"
+          : "先選一段證言，再出示能推翻它的證物。" };
+      }
+      center = challengeBoard(line, newClue);
     }
     if (tab === "verdict") {
       const ready = GD.REQUIRED_CLUES.every((c) => S.clues.includes(c));
@@ -1279,107 +1255,61 @@
         line = { who: "審判長", text: "辯方，請指出把《海霧港灣》移出館外的人，並說明你的證據鏈。" };
       }
     }
-    const tray = "";
     const switcher = tab === "ask" ? `<div class="w-switch">${Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="w-chip ${id === witnessId ? "on" : ""}" data-w="${id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("")}</div>` : "";
     openOverlay(`
-      <div class="court2" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')">
+      <div class="court2${tab === "challenge" ? " court-challenge" : ""}" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')">
         <div class="court-top">${tabs}<button class="ghost-btn" data-close>回到現場</button></div>
         ${switcher}
         <div class="court-center">${center}</div>
         ${side}
-        <div class="vn-dialog ${line.tone || ""}"><span class="vn-plate">${line.who}</span><p ${line.tone === "waiting" ? 'role="status"' : ""}>${escapeHtml(line.text)}</p></div>
-        ${tray}
+        ${tab === "challenge" ? "" : `<div class="vn-dialog ${line.tone || ""}"><span class="vn-plate">${line.who}</span><p ${line.tone === "waiting" ? 'role="status"' : ""}>${escapeHtml(line.text)}</p></div>`}
       </div>`, "full");
     courtLine = line.tone === "waiting" ? null : line;
     bindCourt(tab, witnessId);
-    if (tab === "challenge") {
-      const board = $("overlay-box").querySelector(".challenge-board");
-      if (previousScroll != null) board.scrollTop = previousScroll;
-      const selected = board.querySelector(".t-card.on");
-      const evidenceRow = board.querySelector(".e-row");
-      const evidenceTop = evidenceRow.getBoundingClientRect().top;
-      const visible = board.getBoundingClientRect();
-      if (selected && evidenceTop >= visible.bottom) {
-        board.scrollTop += evidenceTop - visible.top - board.clientHeight * 0.35;
-      }
-      mountCourtLinks(board, newClue);
+    if (tab === "challenge" && previousScroll != null) {
+      $("overlay-box").querySelector(".challenge-board").scrollTop = previousScroll;
     }
   }
-  function mountCourtLinks(board, newClue) {
-    const pairs = board.querySelector(".challenge-pairs");
-    const canvas = pairs.querySelector(".court-links");
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const links = Object.entries(GD.CORRECT_CHALLENGES)
+  function challengeBoard(line, newClue) {
+    const solved = Object.entries(GD.CORRECT_CHALLENGES)
       .filter(([, hit]) => S.clues.includes(hit.clue_id))
       .map(([key, hit]) => {
         const [statement, evidence] = key.split("|");
-        return {
-          from: pairs.querySelector(`[data-s="${statement}"]`),
-          to: pairs.querySelector(`[data-e="${evidence}"]`)?.closest(".e-card"),
-          fresh: hit.clue_id === newClue,
-        };
-      })
-      .filter(({ from, to }) => from && to);
-    if (!links.length) return;
-    links.forEach(({ from, to }) => {
-      from.classList.add("linked");
-      to.classList.add("linked");
-    });
-    const duration = newClue && animateEffects() ? 470 : 0;
-    const start = performance.now();
-    let frame = 0;
-    function draw(now) {
-      frame = 0;
-      if (!canvas.isConnected) return;
-      const area = pairs.getBoundingClientRect();
-      if (!area.width || !area.height) return;
-      const scale = Math.min(devicePixelRatio || 1, 1.5);
-      const width = Math.round(area.width * scale), height = Math.round(area.height * scale);
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      ctx.clearRect(0, 0, area.width, area.height);
-      const progress = duration ? Math.min(1, (now - start) / duration) : 1;
-      links.forEach(({ from, to, fresh }) => {
-        const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
-        const x1 = a.left + a.width / 2 - area.left, y1 = a.bottom - area.top;
-        const x2 = b.left + b.width / 2 - area.left, y2 = b.top - area.top;
-        const bend = Math.max(16, (y2 - y1) * 0.42);
-        const middle = Math.min(area.width - 5, Math.max(5, x1 - a.width / 2 + 4));
-        const long = y2 - y1 > 95;
-        const cx1 = long ? middle : x1, cy1 = y1 + bend;
-        const cx2 = long ? middle : x2, cy2 = y2 - bend;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        const end = fresh ? progress : 1;
-        for (let i = 1; i <= 28; i++) {
-          const t = end * i / 28, inv = 1 - t;
-          const a0 = inv ** 3, a1 = 3 * inv ** 2 * t, a2 = 3 * inv * t ** 2, a3 = t ** 3;
-          ctx.lineTo(a0 * x1 + a1 * cx1 + a2 * cx2 + a3 * x2,
-            a0 * y1 + a1 * cy1 + a2 * cy2 + a3 * y2);
-        }
-        ctx.lineCap = "round";
-        ctx.lineWidth = fresh && progress < 1 ? 3 : 2;
-        ctx.strokeStyle = fresh && progress < 1 ? "#f47563" : "#d66358";
-        ctx.stroke();
+        return { statement, evidence, hit };
       });
-      if (progress < 1) schedule();
-    }
-    function schedule() { if (!frame) frame = requestAnimationFrame(draw); }
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
-    observer?.observe(pairs);
-    links.forEach(({ from, to }) => { observer?.observe(from); observer?.observe(to); });
-    window.addEventListener("resize", schedule);
-    clearOverlayEffects = () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", schedule);
-      cancelAnimationFrame(frame);
-      clearOverlayEffects = () => {};
-    };
-    schedule();
+    const statements = Object.entries(GD.STATEMENTS).map(([id, statement]) => {
+      const matched = solved.some((pair) => pair.statement === id);
+      const selected = pick.stmt === id;
+      const role = GD.WITNESSES[statement.witness_id].role;
+      return `<button class="challenge-statement" data-s="${id}" aria-pressed="${selected}" ${matched ? "disabled" : ""}>
+        <span class="statement-heading"><b>${escapeHtml(statement.witness_name)}</b><small>${escapeHtml(role)}</small>
+          ${matched ? '<span class="statement-status">已揭穿</span>' : ""}</span>
+        <span class="statement-text">「${escapeHtml(statement.text)}」</span></button>`;
+    }).join("");
+    const evidenceRows = GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) => `
+      <li class="challenge-evidence-row">
+        <button class="challenge-evidence" data-e="${e.id}" aria-label="出示${escapeHtml(e.title)}" ${pick.stmt ? "" : "disabled"}>
+          <span class="challenge-evidence-id">${e.id}</span>
+          <span class="challenge-evidence-text"><b>${escapeHtml(e.title)}</b><small>${escapeHtml(e.time_hint)}</small></span>
+          ${pick.stmt ? '<span class="evidence-action">出示</span>' : ""}
+        </button>
+        <button class="challenge-preview" data-info="${e.id}" aria-label="查看${escapeHtml(e.title)}">查看</button>
+      </li>`).join("");
+    const confirmed = solved.map(({ statement, evidence, hit }) => `
+      <li class="confirmed-pair${hit.clue_id === newClue ? " pair-recent" : ""}">
+        <span class="pair-names"><b>${escapeHtml(GD.STATEMENTS[statement].witness_name)}</b><i aria-hidden="true"></i><span>${escapeHtml(evidenceById[evidence].title)}</span></span>
+        <span class="pair-summary">${escapeHtml(hit.summary)}</span>
+      </li>`).join("");
+    return `<div class="challenge-board">
+      <div class="challenge-grid">
+        <section aria-labelledby="challenge-statements"><h2 id="challenge-statements">選擇證言</h2><div>${statements}</div></section>
+        <section aria-labelledby="challenge-evidence"><h2 id="challenge-evidence" tabindex="-1">出示證物</h2><ul class="challenge-evidence-list">${evidenceRows}</ul></section>
+      </div>
+      <div class="challenge-reaction ${line.tone || ""}" tabindex="-1" role="status">
+        <b>${escapeHtml(line.who)}</b><p>${escapeHtml(line.text)}</p></div>
+      ${confirmed ? `<section class="challenge-confirmed" aria-labelledby="confirmed-heading"><h2 id="confirmed-heading">矛盾成立</h2><ul>${confirmed}</ul></section>` : ""}
+    </div>`;
   }
-
   function portraitStage(wid) {
     const w = GD.WITNESSES[wid];
     return `<div class="stand"><img src="${asset(w.image)}" alt="${w.name}"/><span class="stand-name">${w.name}<small>${w.role}</small></span></div>`;
@@ -1391,12 +1321,28 @@
     box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => ask(wid, b.dataset.q, false)));
     $("ask-form")?.addEventListener("submit", (e) => { e.preventDefault(); const q = $("ask-input").value.trim(); if (q) ask(wid, q); });
     $("log-btn")?.addEventListener("click", () => showLog(wid));
-    box.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => { pick.stmt = b.dataset.s; courtLine = null; court("challenge"); }));
+    box.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.s;
+      pick.stmt = id; courtLine = null;
+      court("challenge");
+      const board = box.querySelector(".challenge-board");
+      const evidence = $("challenge-evidence");
+      if (evidence.getBoundingClientRect().top >= board.getBoundingClientRect().bottom - 44) evidence.focus();
+      else board.querySelector(`[data-s="${id}"]`).focus({ preventScroll: true });
+    }));
     box.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", () => present(b.dataset.e)));
     box.querySelectorAll("[data-info]").forEach((b) => b.addEventListener("click", () => {
       const e = evidenceById[b.dataset.info];
+      const scroll = box.querySelector(".challenge-board").scrollTop;
       openOverlay(`<div class="evidence-card"><p class="kicker">卷宗・${e.id}</p><h2 class="red-title">${e.title}</h2><img src="${asset(e.image)}" alt=""/><p class="time">${e.time_hint}</p><p>${e.detail}</p><button class="ghost-btn close-ov" id="ev-back">回到對質</button></div>`);
-      $("ev-back").addEventListener("click", () => court("challenge"));
+      const back = $("ev-back");
+      back.focus();
+      back.addEventListener("click", () => {
+        court("challenge");
+        const board = box.querySelector(".challenge-board");
+        board.scrollTop = scroll;
+        board.querySelector(`[data-info="${e.id}"]`).focus({ preventScroll: true });
+      });
     }));
     box.querySelectorAll("[data-sus]").forEach((b) => b.addEventListener("click", () => { verdictPick.suspect = b.dataset.sus; court("verdict"); }));
     box.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => { verdictPick.reason = b.dataset.r; court("verdict"); }));
@@ -1470,6 +1416,7 @@
         if (!board.isConnected) return;
         courtLine = { mode: "challenge", who: GD.WITNESSES[wid].name, text: hit.fallback_reaction, tone: "hit" };
         court("challenge", wid, hit.clue_id);
+        $("overlay-box").querySelector(".challenge-reaction").focus();
       };
       if (!animateEffects()) return showHit();
       board.querySelectorAll("[data-s], [data-e], [data-info]").forEach((button) => { button.disabled = true; });
@@ -1481,6 +1428,7 @@
       S.wrong++; sfx.deny(); save();
       courtLine = { mode: "challenge", who: "審判長", text: "異議駁回。" + courtHint(), tone: "miss" };
       court("challenge");
+      $("overlay-box").querySelector(".challenge-reaction").focus();
     }
   }
   function courtHint() {
