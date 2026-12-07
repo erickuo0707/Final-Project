@@ -270,11 +270,24 @@
     const order = ["B1", "1F", "2F"];
     const dir = floorChanged ? (order.indexOf(FLOOR[id]) > order.indexOf(FLOOR[S.scene]) ? "up" : "down") : (pendingDir || "forward");
     pendingDir = null;
+    if (busy) return;
+    const prev = S.scene, f = fx3d();
     S.scene = id; S.selected = null;
-    walk(dir, floorChanged);
     if (!S.scenesSeen.includes(id)) S.scenesSeen.push(id);
-    render();
-    sc.enter && sc.enter();
+    const arrive = () => { render(); sc.enter && sc.enter(); };
+    if (f && prev && prev !== id) {
+      // 舊場景留在畫面下，3D 轉場播完最後一格＝新場景，再換成遊戲畫面
+      busy = true; $("stage").classList.add("busy"); window.__fxSkipInk = true;
+      walk(dir, floorChanged);
+      $("stage").classList.remove("walk-forward", "walk-left", "walk-right", "walk-up", "walk-down");
+      const done = f.walk({ from: asset(SCENES[prev].image), to: asset(sc.image), fromDepth: asset(depthOf(prev)), toDepth: asset(depthOf(id)), dir, target: $("stage") });
+      const cvs = document.querySelectorAll(".fx3d-canvas"), c = cvs[cvs.length - 1];
+      if (c) { c.style.filter = "saturate(0.82) contrast(1.05) brightness(0.9)"; c.style.zIndex = "3"; } // 同場景濾鏡、收尾不跳色；放在上方按鈕列與道具列底下
+      done.catch(() => {}).finally(() => { busy = false; $("stage").classList.remove("busy"); arrive(); });
+      return;
+    }
+    walk(dir, floorChanged);
+    arrive();
   }
 
   // ---------------- 介面：敘事字條 ----------------
@@ -290,6 +303,10 @@
   }
   // 走到下一個場景：畫面先暗下，再沿著行進方向推進到新房間，配腳步聲（上下樓梯步數較多）
   let pendingDir = null;
+  // Three.js 動畫模組（fx3d.js 由 fx.js 背景載入；沒載到或不支援就用原本的 CSS 動畫）
+  const fx3d = () => (window.FX3D && window.FX3D.isSupported && window.FX3D.isSupported() ? window.FX3D : null);
+  const depthOf = (id) => `assets/v2/fx/scene_${id === "gallery" ? "museum" : id}_depth.png`;
+  let busy = false; // 3D 轉場播放中，暫停操作
   function walk(dir, stairs) {
     const steps = stairs ? 6 : 3;
     for (let i = 0; i < steps; i++) tone(stairs ? 150 + (dir === "up" ? i * 12 : -i * 8) : 180, 0.07, "triangle", 0.05, i * 0.13);
@@ -967,6 +984,8 @@
     return `提示：${GD.STATEMENTS[stmt].witness_name}的證言，可以用 ${ev} 推翻。`;
   }
   function objection() {
+    const f = fx3d();
+    if (f) { f.objection({ text: "異議！" }); return; }
     const o = document.createElement("div"); o.className = "objection"; o.innerHTML = "<span>異議！</span>";
     const ring = document.createElement("div"); ring.className = "objection-ring"; document.body.appendChild(ring); setTimeout(() => ring.remove(), 900);
     document.body.appendChild(o); setTimeout(() => o.remove(), 1100);
@@ -984,7 +1003,13 @@
     openOverlay(`<div class="prologue ending-page" style="background-image:url('${img}')">
       <div class="pro-band"><p class="pro-chapter">${p.kicker}</p><h2>${p.title}</h2>${p.text.split("\n").map((t) => `<p>${t}</p>`).join("")}</div>
       <div class="pro-actions"><span class="page-no">${i + 1} / ${pages.length}</span>${i > 0 ? `<button class="ghost-btn" id="end-prev">上一張</button>` : ""}${btns}</div></div>`, "full");
-    $("end-next")?.addEventListener("click", () => ending(i + 1));
+    $("end-next")?.addEventListener("click", (e) => {
+      const f = fx3d(), n = pages[i + 1];
+      if (!f || !n) return ending(i + 1);
+      e.currentTarget.disabled = true;
+      const src = n.art ? (art[n.art] ? art[n.art].src : asset(n.fallback)) : asset(n.image);
+      f.reveal({ src, duration: 1400 }).catch(() => {}).finally(() => ending(i + 1)); // 下一張從墨暈裡浮現
+    });
     $("end-prev")?.addEventListener("click", () => ending(i - 1));
     $("retry")?.addEventListener("click", () => { S.ending = null; verdictPick = { suspect: null, reason: null }; save(); court("verdict"); });
     $("restart")?.addEventListener("click", () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); });
@@ -1041,7 +1066,12 @@
     rustle();
     // 台詞延遲 0.45 秒浮現
     setTimeout(() => { $("overlay-box").querySelector(".pro-caption")?.classList.add("show"); }, 450);
-    $("pro-next").addEventListener("click", () => prologue(i + 1));
+    $("pro-next").addEventListener("click", (e) => {
+      const f = fx3d(), n = PROLOGUE[i + 1];
+      if (!f || !n) return prologue(i + 1);
+      e.currentTarget.disabled = true;
+      f.burn({ from: asset(p.image), to: asset(n.image) }).catch(() => {}).finally(() => prologue(i + 1)); // 這張像宣紙一樣燒開，露出下一張
+    });
     $("pro-skip").addEventListener("click", () => prologue(99));
     $("pro-prev")?.addEventListener("click", () => prologue(i - 1));
   }

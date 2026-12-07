@@ -274,7 +274,9 @@ void main() {
     if (!on) { enteredAt = null; return; }
     const t = ms / 1000;
     const key = (titleUp ? "title:" : "") + id;
-    if (key !== lastScene || enteredAt === null) { enteredAt = titleUp ? t - 1.6 : t; lastScene = key; } // 標題不播墨暈
+    if (key !== lastScene || enteredAt === null) {
+      enteredAt = titleUp || window.__fxSkipInk ? t - 1.6 : t; lastScene = key; window.__fxSkipInk = false; // 標題與 3D 轉場後不播墨暈
+    }
     const c = CONF[id];
     const dpr = Math.min(devicePixelRatio || 1, 1.5);
     const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
@@ -314,3 +316,9 @@ void main() {
   }
 })();
 
+// 背景載入 Three.js 動畫模組（約 700KB），不擋開場；?nofx 或減少動態時不載
+(() => {
+  if (new URLSearchParams(location.search).has("nofx") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const go = () => import("./fx3d/fx3d.js").catch((e) => console.warn("[fx3d] 載入失敗，使用 CSS 動畫", e));
+  if ("requestIdleCallback" in window) requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 1200);
+})();

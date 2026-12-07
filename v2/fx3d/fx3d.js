@@ -59,11 +59,16 @@ export function isSupported() {
 /**
  * 建立全螢幕 overlay WebGL 環境與統一釋放器
  */
-function createOverlayContext() {
+// target（選填）：只蓋住某個元素的範圍（例如遊戲舞台），不給就蓋滿整個視窗
+function createOverlayContext(target = null) {
+  const box = () => (target ? target.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight });
   const canvas = document.createElement("canvas");
   canvas.className = "fx3d-canvas";
-  canvas.style.cssText =
-    "position:fixed;inset:0;width:100vw;height:100vh;z-index:25;pointer-events:none;display:block;";
+  const place = () => {
+    const b = box();
+    canvas.style.cssText = `position:fixed;left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px;z-index:25;pointer-events:none;display:block;`;
+  };
+  place();
   document.body.appendChild(canvas);
 
   let renderer;
@@ -85,7 +90,7 @@ function createOverlayContext() {
 
   const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
   renderer.setPixelRatio(dpr);
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.setSize(box().width, box().height, false);
   renderer.setClearColor(0x000000, 0);
 
   const geometries = new Set();
@@ -97,8 +102,8 @@ function createOverlayContext() {
 
   const onResize = () => {
     if (disposed) return;
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    place();
+    const { width: w, height: h } = box();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
     renderer.setSize(w, h, false);
     for (const fn of resizeCbs) fn(w, h);
@@ -204,6 +209,7 @@ function createOverlayContext() {
 
   return {
     canvas,
+    box,
     renderer,
     trackGeo,
     trackMat,
@@ -308,9 +314,10 @@ export async function walk({
   toDepth,
   dir = "forward",
   duration = 900,
+  target = null,
 } = {}) {
   if (!isSupported() || !to) return;
-  const ctx = createOverlayContext();
+  const ctx = createOverlayContext(target);
   if (!ctx) return;
 
   try {
@@ -335,8 +342,8 @@ export async function walk({
     const fovRad = THREE.MathUtils.degToRad(fov);
 
     const getViewMetrics = () => {
-      const w = window.innerWidth;
-      const h = Math.max(1, window.innerHeight);
+      const w = ctx.box().width;
+      const h = Math.max(1, ctx.box().height);
       const aspect = w / h;
       const planeH = 2 * z0 * Math.tan(fovRad * 0.5);
       const planeW = planeH * aspect;
