@@ -500,7 +500,7 @@
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-    $("cctv-take").addEventListener("click", () => setTimeout(() => { addEvidence("E1"); narrate("主機解鎖了。辦公桌抽屜傳來一聲電子鎖彈開的聲響。"); }, 30));
+    $("cctv-take").addEventListener("click", (e) => { e.stopPropagation(); addEvidence("E1"); narrate("主機解鎖了。辦公桌抽屜傳來一聲電子鎖彈開的聲響。"); });
   }
 
   // ---------------- 機關 2：警報分區開關 ----------------

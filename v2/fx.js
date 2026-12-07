@@ -1,7 +1,7 @@
 // 場景 Shader 特效：深度視差、霧氣、燈光閃爍與光束浮塵、玻璃反光、玻璃人影。
 // 有素材的場景才啟用；WebGL 或素材載入失敗、或使用者偏好減少動態時，維持原本的 2D 圖。
 (() => {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || new URLSearchParams(location.search).has("nofx")) return; // ?nofx：關閉特效（自動化測試用）
   // 每個場景的素材：assets/v2/fx/scene_<key>_depth.png（必要）、_light_mask.png（必要）、_screen_mask.png（選用：玻璃或螢幕）
   // 某場景缺素材時，該場景維持原本 2D 圖。
   const CONF = {
