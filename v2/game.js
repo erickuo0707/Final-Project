@@ -21,7 +21,6 @@
     img.src = asset(`assets/v2/${name}.png`);
   }
   ["icon_stairs_up", "icon_stairs_down", "icon_door", "icon_look", "closeup_dock_door", "closeup_restoration_door", "closeup_ghost", "closeup_box_contents", "map_museum_cutaway", "ending_studio", "ending_dawn"].forEach((n) => loadArt(n));
-  loadArt("ui_slot", () => document.body.classList.add("has-slot-art"));
   loadArt("ui_band", () => document.body.classList.add("has-band-art"));
   const evidenceById = Object.fromEntries(GD.EVIDENCE.map((e) => [e.id, e]));
 
@@ -222,6 +221,7 @@
     setFlag(f); S.inventory.push(item); sfx.pick();
     narrate(`獲得「${ITEMS[item].name}」。${text}`);
     render();
+    if (animateEffects()) $("slots").querySelector(`[data-item="${item}"]`)?.classList.add("just-picked");
   }
   function useSelected(item) {
     // 用掉道具：只在真的派上用場時消耗
@@ -365,6 +365,9 @@
     const pan = direction === "left" ? -0.38 : direction === "right" ? 0.38 : 0;
     const doorway = !stairs && direction !== "map";
     const vertical = stairs ? (direction === "up" ? 1 : -1) : 0;
+    veil.style.setProperty("--shade-direction", stairs
+      ? (direction === "up" ? "to top" : "to bottom")
+      : direction === "left" ? "to right" : "to left");
     const exitTransform = `translate(${pan * -2}%, ${vertical * .8}%) scale(1.02)`;
     const enterTransform = `translate(${pan * 1.5}%, ${vertical * -.55}%) scale(1.016)`;
     const coverTime = doorway ? 145 : stairs ? 210 : 95;
@@ -389,7 +392,13 @@
         }
         movement = animateLayers("none", exitTransform, coverTime);
       }
-      const cover = veil.animate([{ opacity: 0 }, { opacity: 1 }],
+      const directional = direction !== "map";
+      // Start the shadow along the side of the exit; the middle frame fully hides the cut.
+      const cover = veil.animate(directional
+        ? [{ opacity: 0, backgroundColor: "transparent" },
+          { opacity: .62, backgroundColor: "transparent", offset: .7 },
+          { opacity: 1, backgroundColor: "#0b0808" }]
+        : [{ opacity: 0, backgroundColor: "#0b0808" }, { opacity: 1, backgroundColor: "#0b0808" }],
         { duration: coverTime, easing: "ease-in", fill: "forwards" });
       await cover.finished;
       await Promise.race([decoded, new Promise((resolve) => { loadingTimeout = setTimeout(resolve, 850); })]);
@@ -403,7 +412,11 @@
       movement.forEach((animation) => animation.cancel());
       movement = direction === "map" ? [] : animateLayers(enterTransform, "none", revealTime);
       cover.cancel();
-      const reveal = veil.animate([{ opacity: 1 }, { opacity: 0 }],
+      const reveal = veil.animate(directional
+        ? [{ opacity: 1, backgroundColor: "#0b0808" },
+          { opacity: .48, backgroundColor: "transparent", offset: .46 },
+          { opacity: 0, backgroundColor: "transparent" }]
+        : [{ opacity: 1, backgroundColor: "#0b0808" }, { opacity: 0, backgroundColor: "#0b0808" }],
         { duration: revealTime, easing: "ease-out" });
       if (stairs) tone(direction === "up" ? 116 : 90, 0.14, "triangle", 0.044, 0.055);
       await reveal.finished;
@@ -437,9 +450,12 @@
     retireItems();
     const sc = SCENES[S.scene];
     $("scene-img").src = asset(sc.image);
-    $("stage-bg").style.backgroundImage = `url("${asset(sc.image)}")`;
     $("scene-img").alt = sc.name;
-    $("scene-title").textContent = sc.name;
+    const [floor, ...room] = sc.name.split(" ");
+    const floorLabel = document.createElement("span");
+    floorLabel.className = "scene-floor";
+    floorLabel.textContent = floor;
+    $("scene-title").replaceChildren(floorLabel, " " + room.join(" "));
     const hs = $("hotspots");
     hs.innerHTML = "";
     // 面積小的熱區畫在上層，避免大物件（如勤務簿、畫架）蓋住桌上的小道具
@@ -497,29 +513,28 @@
   function renderInventory() {
     const slots = $("slots");
     slots.innerHTML = "";
-    const total = Math.max(6, S.inventory.length);
-    for (let i = 0; i < total; i++) {
-      const id = S.inventory[i];
+    if (!S.inventory.length) {
+      slots.innerHTML = '<p class="inventory-empty">找到的道具會放在這裡</p>';
+    }
+    for (const id of S.inventory) {
       const b = document.createElement("button");
-      b.className = "slot" + (id && S.selected === id ? " selected" : "") + (id ? "" : " empty");
-      if (id) {
-        // 若 assets/v2/item_<id>.png 存在就顯示美術圖，否則退回 emoji
-        b.innerHTML = `<img class="slot-img" src="${asset(`assets/v2/item_${id}.png`)}" alt="" onerror="this.remove()"/><span class="slot-icon">${ITEMS[id].icon}</span>`;
-        b.setAttribute("aria-label", ITEMS[id].name);
-        b.setAttribute("aria-pressed", String(S.selected === id));
-        if (RECIPES.some(({ a, b: partner }) => (a === S.selected && partner === id) || (partner === S.selected && a === id))) {
-          b.classList.add("can-combine");
-          b.title = "可與目前道具組合";
-        }
-        b.addEventListener("click", () => onSlot(id));
-      } else { b.disabled = true; }
+      b.className = "slot" + (S.selected === id ? " selected" : "");
+      b.dataset.item = id;
+      b.innerHTML = `<img class="slot-img" src="${asset(`assets/v2/item_${id}.png`)}" alt="" onerror="this.remove()"/><span class="slot-icon" aria-hidden="true">${ITEMS[id].icon}</span>`;
+      b.setAttribute("aria-label", ITEMS[id].name);
+      b.setAttribute("aria-pressed", String(S.selected === id));
+      if (RECIPES.some(({ a, b: partner }) => (a === S.selected && partner === id) || (partner === S.selected && a === id))) {
+        b.classList.add("can-combine");
+        b.title = "可與目前道具組合";
+      }
+      b.addEventListener("click", () => onSlot(id));
       slots.appendChild(b);
     }
     const lbl = $("item-label");
     if (S.selected) {
       const partner = RECIPES.find(({ a, b }) => (a === S.selected && has(b)) || (b === S.selected && has(a)));
       $("item-label-text").textContent = partner
-        ? `已選 ${ITEMS[S.selected].name} · 點另一件發亮的道具組合`
+        ? `已選 ${ITEMS[S.selected].name} · 點金框道具組合`
         : `已選 ${ITEMS[S.selected].name}`;
       lbl.classList.remove("hidden");
     }
@@ -1700,12 +1715,16 @@
   $("btn-file").addEventListener("click", () => { if (!busy) openFile(); });
   $("btn-hint").addEventListener("click", () => narrate("提示：" + nextObjective(), 5000));
   $("btn-court").addEventListener("click", () => { if (!busy) court("ask"); });
-  $("btn-sound").addEventListener("click", () => { soundOn = !soundOn; $("btn-sound").classList.toggle("off", !soundOn); });
+  $("btn-sound").addEventListener("click", (event) => {
+    soundOn = !soundOn;
+    event.currentTarget.setAttribute("aria-pressed", String(soundOn));
+    event.currentTarget.textContent = soundOn ? "音效開啟" : "音效關閉";
+  });
   $("stage").addEventListener("click", () => { if (!busy && S.selected) { S.selected = null; renderInventory(); } });
 
   // 漂浮灰塵
   const dust = $("dust");
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 12; i++) {
     const d = document.createElement("i");
     d.style.left = Math.random() * 100 + "%"; d.style.top = Math.random() * 100 + "%";
     d.style.animationDelay = -Math.random() * 12 + "s"; d.style.animationDuration = 8 + Math.random() * 8 + "s";

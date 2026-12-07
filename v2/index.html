@@ -8,8 +8,6 @@
 </head>
 <body>
   <div id="game" class="game">
-    <!-- 舞台外的黑邊改成模糊放大的同一張場景圖 -->
-    <div id="stage-bg" class="stage-bg"></div>
     <!-- 場景舞台：16:9，熱區以百分比定位 -->
     <div id="stage" class="stage">
       <img id="scene-img" class="scene-img" alt="" />
@@ -17,24 +15,25 @@
       <div class="walk-veil"></div>
       <div class="vignette"></div>
       <div id="dust" class="dust"></div>
+    </div>
+
+    <header class="explore-hud">
       <div id="scene-title" class="scene-title"></div>
-    </div>
+      <nav class="top-bar" aria-label="調查工具">
+        <button id="btn-map" class="icon-btn" title="館內地圖">地圖</button>
+        <button id="btn-file" class="icon-btn" title="卷宗">卷宗 <span id="file-count">0/5</span></button>
+        <button id="btn-hint" class="icon-btn" title="提示">提示</button>
+        <button id="btn-court" class="icon-btn court-btn hidden" title="開庭">開庭</button>
+        <button id="btn-sound" class="icon-btn" aria-pressed="true">音效開啟</button>
+      </nav>
+    </header>
 
-    <!-- 左上角功能鈕 -->
-    <div class="top-bar">
-      <button id="btn-map" class="icon-btn" title="館內地圖">地圖</button>
-      <button id="btn-file" class="icon-btn" title="卷宗">卷宗 <span id="file-count">0/5</span></button>
-      <button id="btn-hint" class="icon-btn" title="提示">提示</button>
-      <button id="btn-court" class="icon-btn court-btn hidden" title="開庭">開庭</button>
-      <button id="btn-sound" class="icon-btn" title="音效">音效</button>
-    </div>
-
-    <!-- 紅色敘事字條 -->
-    <div id="narration" class="narration hidden"><p id="narration-text"></p></div>
+    <!-- 場景操作回饋 -->
+    <div id="narration" class="narration hidden" role="status"><p id="narration-text"></p></div>
 
     <!-- 底部道具欄 -->
     <div class="inventory">
-      <div id="item-label" class="item-label hidden"><span class="lens">◎</span><span id="item-label-text"></span></div>
+      <div id="item-label" class="item-label hidden"><span id="item-label-text"></span></div>
       <div id="slots" class="slots"></div>
     </div>
 
@@ -47,13 +46,12 @@
     <div id="title-screen" class="title-screen">
       <div class="title-inner">
         <p class="title-kicker">AI 逆轉法庭・解謎版</p>
-        <h1 class="title-main">霧港館的<br />第六個人</h1>
+        <h1 class="title-main">霧港館的 <span>第六個人</span></h1>
         <p class="title-sub">閉館後的 18:42，玻璃裡總會多出一個人。</p>
         <div class="title-actions">
           <button id="btn-start" class="red-btn">開始調查</button>
           <button id="btn-continue" class="ghost-btn hidden">繼續上次進度</button>
         </div>
-        <p class="title-note">建議橫向遊玩・點擊畫面中可疑之處，選取道具後再點物件即可使用</p>
       </div>
     </div>
 
