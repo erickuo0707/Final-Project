@@ -143,11 +143,11 @@
     },
     security: {
       name: "1F 保全中控區",
-      image: GD.SCENE_IMAGES?.security || "assets/scene_security.jpg",
+      image: "assets/v2/scene_security_wall.webp",
       locked: () => !flag("securityOpen"),
       hotspots: [
         { id: "terminal", x: 3, y: 50, w: 27, h: 28, label: "門禁監控主機", act: actTerminal },
-        { id: "alarm", x: 66, y: 36, w: 17, h: 24, label: "警報分區控制面板", act: () => (hasEv("E2") ? showEvidence("E2", true) : openAlarm()) },
+        { id: "alarm", x: 65, y: 41, w: 5.5, h: 17, label: "警報分區控制面板", act: () => (hasEv("E2") ? showEvidence("E2", true) : openAlarm()) },
         { id: "board", x: 36, y: 27, w: 29, h: 36, label: "巡邏平面圖",
           act: () => { setFlag("sawPatrol"); showPatrolMap(); } },
         { id: "drawer", x: 30, y: 78, w: 13, h: 18, label: "辦公桌抽屜", act: actDrawer },

@@ -7,7 +7,7 @@
   const CONF = {
     // lamp：飛蛾繞的燈（圖上 0–1 座標）；wind：霧飄動速度；rain：窗戶外下雨與閃電
     gallery:        { key: "museum",         screen: "scene_museum_glass_mask.png", fog: .28, fogCol: [.42, .46, .52], sheen: 1, ghost: 1, lamp: [.5, .1] },
-    security:       { key: "security",       fog: .14, fogCol: [.30, .38, .40], scan: 1, lamp: [.5, .1] },
+    security:       { key: "security_wall",  fog: .14, fogCol: [.30, .38, .40], scan: 1, lamp: [.5, .1] },
     basement:       { key: "basement",       fog: .40, fogCol: [.34, .38, .36], lamp: [.755, .36], wind: [.008, .004] },
     loading_dock:   { key: "loading_dock",   fog: .34, fogCol: [.36, .42, .46], lamp: [.29, .34], wind: [-.09, .006] },
     restoration:    { key: "restoration",    fog: .18, fogCol: [.46, .42, .36], sheen: 1, lamp: [.5, .14] },
