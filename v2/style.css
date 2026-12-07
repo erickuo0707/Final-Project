@@ -394,7 +394,7 @@ body.fx-on #dust { display: none; }
 /* 錄影回放台 */
 .dvr { text-align: center; }
 .dvr-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 14px; width: 100%; margin: 10px auto; text-align: left; }
-.cctv-screen { position: relative; aspect-ratio: 16 / 9; background: url("../assets/v2/fx/story/cctv_frames.png?v=2") 0 0 / 400% 100% no-repeat #000; box-shadow: 0 0 0 3px #161616, 0 0 0 5px #333, 0 10px 30px rgba(0, 0, 0, .8); filter: contrast(1.15) brightness(.95) sepia(.25) hue-rotate(60deg) saturate(.6); overflow: hidden; }
+.cctv-screen { position: relative; aspect-ratio: 16 / 9; background: #000; box-shadow: 0 0 0 3px #161616, 0 0 0 5px #333, 0 10px 30px rgba(0, 0, 0, .8); filter: contrast(1.15) brightness(.95) sepia(.25) hue-rotate(60deg) saturate(.6); overflow: hidden; }
 .cctv-screen::before { content: ""; position: absolute; inset: 0; z-index: 2; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .65)), repeating-linear-gradient(to bottom, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px); pointer-events: none; }
 .cctv-screen::after { content: ""; position: absolute; left: 0; right: 0; height: 18%; z-index: 2; background: linear-gradient(transparent, rgba(255, 255, 255, .06), transparent); animation: roll-bar 5s linear infinite; pointer-events: none; }
 @keyframes roll-bar { from { top: -20%; } to { top: 110%; } }
@@ -461,3 +461,120 @@ body.fx-on #dust { display: none; }
   72% { opacity: 1; transform: translate(-2px, 1px) rotate(3deg) scale(.96); }
   to { opacity: 1; transform: rotate(5deg) scale(1); }
 }
+
+/* 物件調查 */
+.hotspot.look::before, .hotspot.item::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(232, 186, 121, .2), transparent 67%);
+  transform: scale(.78); transition: opacity .22s, transform .3s;
+}
+.hotspot.look:focus-visible::before, .hotspot.item:focus-visible::before { opacity: 1; transform: scale(1); }
+@media (hover: hover) {
+  .hotspot.look:hover::before, .hotspot.item:hover::before { opacity: 1; transform: scale(1); }
+}
+.hotspot.spot-tap::before { animation: spot-tap .42s ease-out; }
+@keyframes spot-tap { 30% { opacity: 1; transform: scale(.72); } 100% { opacity: 0; transform: scale(1.12); } }
+
+/* 監控回放 */
+.cctv-film {
+  position: absolute; inset: 0;
+  background: url("../assets/v2/fx/story/cctv_frames.png?v=2") 0 0 / 400% 100% no-repeat;
+  transition: transform .4s ease-out;
+}
+.cctv-held .cctv-film { transform: scale(1.07); }
+.cctv-paused::after, .cctv-paused .cctv-noise, .cctv-paused .cctv-hud i { animation-play-state: paused; }
+.dvr-toggle { margin-top: 10px; font-size: 12px; padding: 5px 10px; }
+.dvr-toggle[hidden] { display: none; }
+.dvr-record {
+  width: 100%; padding: 5px 7px; border: 1px solid #58715d;
+  color: #dfe9df; background: #15261b; font: inherit; text-align: left;
+}
+.dvr-record.key-record { border-color: #ff6869; background: #371b1a; color: #ffd2c8; }
+.dvr-record:hover, .dvr-record:focus-visible { outline: 2px solid #f1bf8e; outline-offset: 1px; }
+
+/* 三輪扣鎖與匣蓋 */
+.brass-lock {
+  margin: 12px auto 18px; padding: 8px 10px 12px; border: 1px solid #795332; border-radius: 6px;
+  background: repeating-linear-gradient(0deg, rgba(45, 20, 13, .2) 0 1px, transparent 1px 4px),
+    linear-gradient(112deg, #2a1710, #50311e 50%, #27160e);
+  box-shadow: inset 0 0 22px #160c08;
+}
+.brass-lock .dials { margin: 4px auto 10px; gap: clamp(6px, 3vw, 18px); }
+.brass-lock .drum { overflow: hidden; perspective: 90px; }
+.brass-lock .drum span { display: block; }
+.brass-bolts {
+  display: flex; justify-content: center; gap: 16px; overflow: hidden;
+  width: min(100%, 240px); height: 12px; margin: auto; border: 1px solid #7c5736;
+  border-radius: 2px; background: #170e09;
+}
+.brass-bolts i { width: 22%; height: 100%; background: linear-gradient(#6d4c2e, #d3ae66, #715134); }
+.brass-unlock .brass-bolts i { animation: retract-bolt .26s ease-in forwards; }
+.brass-unlock .brass-bolts i:nth-child(2) { animation-delay: .12s; }
+.brass-unlock .brass-bolts i:nth-child(3) { animation-delay: .24s; }
+@keyframes retract-bolt { to { transform: translateX(-55%) scaleX(.06); opacity: .25; } }
+.box-reveal { position: relative; }
+.box-reveal.opening { perspective: 720px; }
+.box-lid {
+  position: absolute; z-index: 2; inset: 0; pointer-events: none; transform-origin: center top;
+  border: 5px double #9f7746; border-radius: 4px; backface-visibility: hidden;
+  background: radial-gradient(ellipse at center, transparent 30%, rgba(16, 8, 4, .5)),
+    repeating-linear-gradient(175deg, #56321f 0 8px, #49291a 8px 10px, #653e26 10px 13px);
+  box-shadow: inset 0 0 0 5px #382116, inset 0 0 0 7px #805737;
+  animation: open-box-lid .64s cubic-bezier(.2, .75, .32, 1) forwards;
+}
+@keyframes open-box-lid { 52% { opacity: 1; } to { transform: rotateX(95deg); opacity: 0; visibility: hidden; } }
+
+/* 對質筆記 */
+.challenge-pairs { position: relative; }
+.court-links { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+.t-card.broken.linked { opacity: .83; }
+.e-card.off.linked { opacity: .85; }
+.e-card.linked { border-color: #ca695e; }
+.t-card .stamp {
+  position: static; align-self: flex-end; flex: none; margin: 0 4px 2px 0;
+  font-size: 11px; padding: 2px 4px; white-space: nowrap;
+}
+.t-card:has(.stamp) { flex-wrap: wrap; }
+.t-card .t-body { flex: 1 1 95px; }
+.stamp-fresh { animation: contradiction-stamp .24s ease-out .45s both; }
+.new-clue { animation: clue-confirmed .65s ease-out .3s both; }
+@keyframes contradiction-stamp {
+  from { opacity: 0; transform: rotate(-17deg) scale(1.3); }
+  to { opacity: 1; transform: rotate(-10deg) scale(1); }
+}
+@keyframes clue-confirmed { 45% { border-color: #f3b09b; background: #522221; } }
+
+/* 真相重建 */
+.reconstruction-views, .reconstruction-still { position: absolute; inset: 0; overflow: hidden; }
+.reconstruction-still {
+  background: center / cover no-repeat;
+  animation: reconstruction-in .38s ease-out both;
+}
+.reconstruction .pro-band { max-height: 74%; overflow: auto; }
+.reconstruction-times { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.reconstruction-times button { padding: 5px 9px; font: 600 14px/1.25 ui-monospace, Consolas, monospace; }
+.has-band-art .reconstruction-times button { color: #3a2018; border-color: #987052; }
+.reconstruction-times button[aria-pressed="true"] { background: #7d2328; border-color: #bf625c; color: #fff0dd; }
+.reconstruction-times button:focus-visible { outline: 2px solid #a44640; outline-offset: 2px; }
+@keyframes reconstruction-in { from { opacity: 0; filter: sepia(.38); } to { opacity: 1; filter: sepia(.12); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hotspot::before, .cctv-film { transition: none; }
+  .hotspot.spot-tap::before, .stamp-fresh, .new-clue, .box-lid, .reconstruction,
+  .reconstruction-still, .dvr-log li, .cctv-noise, .cctv-screen::after, .cctv-hud i { animation: none; }
+  .box-lid { visibility: hidden; }
+}
+.no-fx .hotspot::before, .no-fx .cctv-film { transition: none; }
+.no-fx .stamp-fresh, .no-fx .new-clue, .no-fx .reconstruction, .no-fx .reconstruction-still,
+.no-fx .dvr-log li, .no-fx .cctv-noise, .no-fx .cctv-screen::after, .no-fx .cctv-hud i { animation: none; }
+
+.alarm-sweep {
+  position: relative; overflow: hidden; padding: 8px;
+  color: #cfd9c1; border: 1px solid #485444; background: #111b15;
+}
+.alarm-sweep::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(153, 208, 156, .22), transparent);
+  animation: alarm-sweep .42s ease-out both;
+}
+@keyframes alarm-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }

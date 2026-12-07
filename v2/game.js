@@ -9,6 +9,10 @@
   const SAVE_KEY = "fogharbor_v2_save";
   const asset = (p) => "../" + p;
   const $ = (id) => document.getElementById(id);
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const effectsOff = new URLSearchParams(location.search).has("nofx");
+  const animateEffects = () => !effectsOff && !reducedMotion.matches;
+  document.body.classList.toggle("no-fx", effectsOff);
   // Antigravity 生成的美術放在 assets/v2/；檔案存在才使用，不存在就退回純程式畫面
   const art = {};
   function loadArt(name, onOk) {
@@ -115,7 +119,7 @@
       image: GD.SCENE_IMAGES?.security || "assets/scene_security.jpg",
       locked: () => !flag("securityOpen"),
       hotspots: [
-        { id: "terminal", x: 3, y: 50, w: 27, h: 28, label: "門禁監控主機", act: () => (hasEv("E1") ? showEvidence("E1", true) : openKeypad()) },
+        { id: "terminal", x: 3, y: 50, w: 27, h: 28, label: "門禁監控主機", act: actTerminal },
         { id: "alarm", x: 66, y: 36, w: 17, h: 24, label: "警報分區控制面板", act: () => (hasEv("E2") ? showEvidence("E2", true) : openAlarm()) },
         { id: "board", x: 36, y: 27, w: 29, h: 36, label: "巡邏平面圖",
           act: () => { setFlag("sawPatrol"); showPatrolMap(); } },
@@ -362,6 +366,11 @@
       b.addEventListener("click", (ev) => {
         ev.stopPropagation();
         if (h.exit) pendingDir = h.x + h.w / 2 < 35 ? "left" : h.x + h.w / 2 > 65 ? "right" : "forward";
+        if (!h.exit && !h.item && animateEffects()) {
+          b.classList.remove("spot-tap");
+          void b.offsetWidth;
+          b.classList.add("spot-tap");
+        }
         h.act(); save();
       });
       hs.appendChild(b);
@@ -412,11 +421,16 @@
 
   // ---------------- 覆蓋層 ----------------
   function openOverlay(html, cls = "") {
+    clearOverlayEffects();
     $("overlay-box").className = "overlay-box " + cls;
     $("overlay-box").innerHTML = html;
     $("overlay").classList.remove("hidden");
   }
-  function closeOverlay() { $("overlay").classList.add("hidden"); $("overlay-box").innerHTML = ""; render(); }
+  let clearOverlayEffects = () => {};
+  function closeOverlay() {
+    clearOverlayEffects();
+    $("overlay").classList.add("hidden"); $("overlay-box").innerHTML = ""; render();
+  }
   const closeBtn = (label = "返回") => `<button class="ghost-btn close-ov" data-close>${label}</button>`;
   $("overlay").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeOverlay(); });
 
@@ -425,10 +439,11 @@
     openOverlay(`<div class="inspect"><img class="inspect-img" src="${asset(`assets/v2/item_${id}.png`)}" alt="" onerror="this.remove()"/><div class="inspect-icon">${it.icon}</div><h2 class="red-title">${it.name}</h2><p>${it.desc}</p>${closeBtn()}</div>`, "small");
   }
 
-  function addEvidence(id) {
+  function addEvidence(id, showCard = true) {
     if (hasEv(id)) return;
     S.evidence.push(id); sfx.evidence();
-    showEvidence(id, false);
+    if (showCard) showEvidence(id, false);
+    else render();
     // 證物齊了但還沒打開木匣：引導去辦公室（開庭提示由 render 在條件都滿足時才說）
     if (S.evidence.length === GD.EVIDENCE.length && !flag("boxOpen"))
       setTimeout(() => narrate("五項證物都收進卷宗了。但林書妍為什麼要這麼做？去她的辦公室找找動機，再開庭。", 6000), 400);
@@ -448,6 +463,11 @@
   }
 
   // ---------------- 機關 1：門禁主機密碼鎖 ----------------
+  function actTerminal() {
+    if (hasEv("E1")) return showEvidence("E1", true);
+    if (flag("terminalUnlocked")) return playCCTV();
+    openKeypad();
+  }
   function openKeypad() {
     let code = "";
     // 提示分段：平常只有便條；錯 3 次指出線索在哪；拿到勤務簿後錯 6 次才講明
@@ -467,16 +487,19 @@
         ${closeBtn()}
       </div>`, "small");
     const screen = $("kp-screen");
+    let unlocked = false;
     const show = () => { screen.textContent = (code + "____").slice(0, 4).split("").join(" "); screen.classList.remove("err"); };
     $("overlay-box").querySelectorAll(".kp-key").forEach((b) => b.addEventListener("click", () => {
+      if (unlocked) return;
       const k = b.dataset.k;
       tone(500 + Number(k || 0) * 20, 0.06, "square", 0.04);
       if (k === "清除") code = "";
       else if (k === "確認") {
         if (code === "1842") {
-          setFlag("terminalUnlocked"); sfx.unlock();
+          unlocked = true; setFlag("terminalUnlocked"); save(); sfx.unlock();
           screen.textContent = "ACCESS GRANTED"; screen.classList.add("ok");
-          setTimeout(playCCTV, 700);
+          if (animateEffects()) setTimeout(() => { if (screen.isConnected) playCCTV(); }, 420);
+          else playCCTV();
           return;
         }
         sfx.deny(); screen.textContent = "密碼錯誤"; screen.classList.add("err"); code = "";
@@ -486,51 +509,105 @@
     }));
   }
 
-  // 主機解鎖後的錄影回放台：左邊入口監視器（2 倍速循環），右邊門禁紀錄同步列出；收進卷宗得到 E1
+  // 主機解鎖後播放監控，玩家點選讀卡紀錄後取得 E1。
   // 紀錄內容只用 E1 已有的事實：18:42 林書妍本人刷卡進入 B 展廳、夜間側光亮起、玻璃浮出人影
   function playCCTV() {
-    const T0 = 18 * 3600 + 41 * 60 + 55, LEN = 20, SPEED = 2; // 18:41:55 起播 20 秒
-    const FR = [0, 5, 10, 15];                                // 各畫格開始的秒數
-    const LOG = [
+    const startTime = 18 * 3600 + 41 * 60 + 55;
+    const length = 20, speed = 2, keyFrame = 10.5;
+    const entries = [
       [3, "CAM03", "入口偵測到移動"],
-      [8, "ACS", "讀卡　2F B 展廳入口　持卡人：林書妍（策展人）　通過", "key"],
+      [8, "ACS", "讀卡　2F B 展廳入口　持卡人：林書妍（策展人）　通過", true],
       [9, "LIGHT", "B 展廳夜間側光　開啟"],
-      [11, "CAM03", "影像比對：與持卡人本人相符", "key"],
+      [11, "CAM03", "影像比對：與持卡人本人相符"],
       [12, "CAM02", "畫作玻璃出現反光人影（保全備註：第六個人？）"],
     ];
-    const hms = (t) => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map((n) => String(n).padStart(2, "0")).join(":");
+    const hms = (t) => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
+      .map((n) => String(n).padStart(2, "0")).join(":");
     openOverlay(`<div class="dvr"><p class="kicker">門禁監控主機・錄影回放</p>
       <div class="dvr-grid">
-        <div class="dvr-video"><div class="cctv-screen" id="cctv"><div class="cctv-noise"></div>
-          <span class="cctv-hud tl"><i></i>REC　CAM 03　2F B 展廳入口</span><span class="cctv-hud br" id="cctv-time"></span><span class="cctv-hud tr">▶ ×${SPEED}</span></div>
-          <div class="dvr-bar"><div class="dvr-head" id="dvr-head"></div>${LOG.map(([t, , , k]) => `<i class="${k || ""}" style="left:${(t / LEN) * 100}%"></i>`).join("")}</div>
-          <div class="dvr-ticks"><span>${hms(T0)}</span><span>${hms(T0 + LEN)}</span></div></div>
+        <div class="dvr-video"><div class="cctv-screen" id="cctv"><div class="cctv-film"></div><div class="cctv-noise"></div>
+          <span class="cctv-hud tl"><i></i>REC　CAM 03　2F B 展廳入口</span>
+          <span class="cctv-hud br" id="cctv-time"></span><span class="cctv-hud tr" id="cctv-mode"></span></div>
+          <div class="dvr-bar"><div class="dvr-head" id="dvr-head"></div>${entries.map(([t, , , key]) => `<i class="${key ? "key" : ""}" style="left:${t / length * 100}%"></i>`).join("")}</div>
+          <div class="dvr-ticks"><span>${hms(startTime)}</span><span>${hms(startTime + length)}</span></div>
+          <button class="ghost-btn dvr-toggle" id="dvr-toggle" aria-pressed="false">暫停回放</button></div>
         <div class="dvr-log"><p class="dvr-log-title">門禁／感測紀錄　2026-11-08</p><ol id="dvr-log"></ol></div>
       </div>
-      <p class="hint-line" id="dvr-hint">注意 18:42 那一筆讀卡紀錄。</p>
-      <button class="red-btn close-ov" data-close id="cctv-take">收進卷宗</button></div>`, "wide");
-    const start = performance.now(); let lastFrame = -1, shown = 0;
-    const tick = (now) => {
-      const scr = $("cctv"); if (!scr) return;
-      const t = (((now - start) / 1000) * SPEED) % LEN, sec = Math.floor(t);
-      const f = FR.filter((x) => x <= t).length - 1;
-      if (f !== lastFrame) {
-        scr.style.backgroundPosition = `${f * 100 / 3}% 0`; lastFrame = f;
-        scr.classList.remove("glitch"); void scr.offsetWidth; scr.classList.add("glitch");
+      <p class="hint-line" id="dvr-hint">找到與進入展廳有關的紀錄，點選它收進卷宗。</p>${closeBtn()}</div>`, "wide");
+    const screen = $("cctv"), film = screen.querySelector(".cctv-film");
+    const time = $("cctv-time"), mode = $("cctv-mode"), head = $("dvr-head");
+    const log = $("dvr-log"), hint = $("dvr-hint"), toggle = $("dvr-toggle");
+    const animated = animateEffects();
+    let cursor = animated ? 0 : keyFrame;
+    let last = performance.now(), holdUntil = 0, paused = !animated, highlighted = false;
+    let lastSecond = -1, lastFrame = -1, shown = 0;
+    function draw(recordThrough) {
+      const second = Math.floor(cursor);
+      const frame = Math.min(3, Math.floor(cursor / 5));
+      if (frame !== lastFrame) {
+        film.style.backgroundPosition = `${frame * 100 / 3}% 0`;
+        lastFrame = frame;
       }
-      $("cctv-time").textContent = `2026-11-08　${hms(T0 + sec)}`;
-      $("dvr-head").style.left = `${(t / LEN) * 100}%`;
-      const due = LOG.filter(([lt]) => lt <= t).length;
-      if (due < shown) { shown = 0; $("dvr-log").innerHTML = ""; }       // 循環重播時清空
-      while (shown < due) {
-        const [lt, src, msg, k] = LOG[shown++];
-        $("dvr-log").insertAdjacentHTML("beforeend", `<li class="${k || ""}"><b>${hms(T0 + lt)}</b><span>${src}</span><em>${msg}</em></li>`);
-        tone(k ? 880 : 1300, 0.03, "square", 0.015);
+      if (second !== lastSecond) {
+        time.textContent = `2026-11-08　${hms(startTime + second)}`;
+        lastSecond = second;
       }
+      head.style.left = `${cursor / length * 100}%`;
+      const label = holdUntil ? "關鍵畫格" : paused ? "Ⅱ 定格" : `▶ ×${speed}`;
+      if (mode.textContent !== label) mode.textContent = label;
+      screen.classList.toggle("cctv-held", Boolean(holdUntil) || !animated);
+      screen.classList.toggle("cctv-paused", Boolean(holdUntil) || paused);
+      while (shown < entries.length && entries[shown][0] <= recordThrough) {
+        const [at, source, message, key] = entries[shown++];
+        const row = `<b>${hms(startTime + at)}</b><span>${source}</span><em>${message}</em>`;
+        log.insertAdjacentHTML("beforeend", key
+          ? `<li><button type="button" class="dvr-record" aria-label="${hms(startTime + at)} 讀卡紀錄，收進卷宗">${row}</button></li>`
+          : `<li>${row}</li>`);
+        if (animated) tone(1300, 0.03, "square", 0.012);
+      }
+    }
+    function markRecord() {
+      const record = log.querySelector(".dvr-record");
+      record.classList.add("key-record");
+      const area = log.parentElement.getBoundingClientRect(), item = record.getBoundingClientRect();
+      if (item.bottom > area.bottom) log.parentElement.scrollTop += item.bottom - area.bottom + 6;
+      hint.textContent = "點選讀卡紀錄，收進卷宗。";
+    }
+    log.addEventListener("click", (event) => {
+      if (!event.target.closest(".dvr-record")) return;
+      addEvidence("E1");
+      narrate("主機解鎖了。辦公桌抽屜傳來一聲電子鎖彈開的聲響。");
+    });
+    toggle.hidden = !animated;
+    toggle.addEventListener("click", () => {
+      paused = !paused;
+      holdUntil = 0;
+      toggle.textContent = paused ? "繼續回放" : "暫停回放";
+      toggle.setAttribute("aria-pressed", String(paused));
+    });
+    if (!animated) {
+      draw(length); markRecord(); return;
+    }
+    function tick(now) {
+      if (!screen.isConnected) return;
+      const delta = Math.min(0.08, (now - last) / 1000) * speed;
+      last = now;
+      if (!paused && now >= holdUntil) {
+        holdUntil = 0;
+        cursor = (cursor + delta) % length;
+        if (!highlighted && cursor >= keyFrame) {
+          cursor = keyFrame;
+          holdUntil = now + 1400;
+          highlighted = true;
+          draw(cursor);
+          markRecord();
+        }
+      }
+      draw(cursor);
       requestAnimationFrame(tick);
-    };
+    }
+    draw(0);
     requestAnimationFrame(tick);
-    $("cctv-take").addEventListener("click", (e) => { e.stopPropagation(); addEvidence("E1"); narrate("主機解鎖了。辦公桌抽屜傳來一聲電子鎖彈開的聲響。"); });
   }
 
   // ---------------- 機關 2：警報分區開關 ----------------
@@ -551,9 +628,24 @@
       const z = b.dataset.z; on.has(z) ? on.delete(z) : on.add(z);
       b.classList.toggle("on", on.has(z)); tone(300, 0.05, "square", 0.04);
     }));
-    $("scan").addEventListener("click", () => {
+    const scanButton = $("scan");
+    scanButton.addEventListener("click", () => {
       const log = $("alarm-log");
-      if (on.size === 1 && on.has("B")) {
+      const valid = on.size === 1 && on.has("B");
+      const empty = on.size === 0;
+      if (!animateEffects()) return finishScan(log, valid, empty);
+      const controls = box.querySelectorAll(".zone, #scan");
+      controls.forEach((button) => { button.disabled = true; });
+      log.innerHTML = '<p class="alarm-sweep" role="status">讀取警報紀錄…</p>';
+      tone(245, 0.2, "triangle", 0.035);
+      setTimeout(() => {
+        if (!log.isConnected) return;
+        controls.forEach((button) => { button.disabled = false; });
+        finishScan(log, valid, empty);
+      }, 420);
+    });
+    function finishScan(log, valid, empty) {
+      if (valid) {
         log.innerHTML = `
           <div class="log-row">18:30　B 展廳感應器　NORMAL</div>
           <div class="log-row suspect" id="bypass-row">18:41–18:54　B 展廳感應器　<b>BYPASS（旁路）</b>　操作帳號：策展人管理帳號</div>
@@ -562,70 +654,114 @@
         $("bypass-row").addEventListener("click", () => addEvidence("E2"));
       } else {
         sfx.deny();
-        log.innerHTML = `<p class="hint-line err">${on.size === 0 ? "沒有開啟任何分區。" : "訊號混雜，只開啟案發的那一區試試。"}</p>`;
+        log.innerHTML = `<p class="hint-line err">${empty ? "沒有開啟任何分區。" : "訊號混雜，只開啟案發的那一區試試。"}</p>`;
       }
-    });
+    }
   }
 
   // ---------------- 機關 3：鉛筆拓印複寫壓痕 ----------------
   function openRubbing() {
-    openOverlay(`
-      <div class="puzzle rubbing">
-        <p class="kicker">出庫單・正本</p>
-        <h2 class="red-title">用鉛筆輕塗目的地欄</h2>
-        <canvas id="rub" width="640" height="360"></canvas>
-        <p class="hint-line" id="rub-hint">按住拖曳，在空白的「目的地」欄來回塗抹。</p>
-        ${closeBtn()}
-      </div>`);
-    const cv = $("rub"); const ctx = cv.getContext("2d");
+    openOverlay(`<div class="puzzle rubbing">
+      <p class="kicker">出庫單・正本</p>
+      <h2 class="red-title">用鉛筆輕塗目的地欄</h2>
+      <canvas id="rub" width="640" height="360"></canvas>
+      <p class="hint-line" id="rub-hint">按住拖曳，在空白的「目的地」欄來回塗抹。</p>
+      ${closeBtn()}</div>`, "wide");
+    const cv = $("rub"), ctx = cv.getContext("2d");
     const W = cv.width, H = cv.height;
-    const strokes = document.createElement("canvas"); strokes.width = W; strokes.height = H;
-    const sctx = strokes.getContext("2d");
-    const text = document.createElement("canvas"); text.width = W; text.height = H;
-    const tctx = text.getContext("2d");
-    tctx.fillStyle = "#fff"; tctx.font = "bold 46px 'Noto Serif TC', serif"; tctx.textBaseline = "middle";
-    tctx.fillText("林月琴舊畫室", 190, 214);
-    const field = { x: 170, y: 175, w: 420, h: 80 };
-    function paper() {
-      ctx.fillStyle = "#e9e2cf"; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "#5a4a3a"; ctx.font = "20px serif";
-      ctx.fillText("市立霧港美術館　出庫單（正本）", 30, 40);
-      ctx.fillText("時間：18:56　　品項：器材退庫（恆溫運輸箱）", 30, 90);
-      ctx.fillText("申請／簽核：林書妍", 30, 130);
-      ctx.fillText("目的地：", 60, 222);
-      ctx.strokeStyle = "#8a7a66"; ctx.strokeRect(field.x, field.y, field.w, field.h);
-      ctx.fillText("貨物欄：（空白）", 30, 300);
+    function layer(options) {
+      const canvas = document.createElement("canvas");
+      canvas.width = W; canvas.height = H;
+      return canvas.getContext("2d", options);
     }
-    let done = false;
+    const paper = layer(), graphite = layer({ willReadFrequently: true }), shaded = layer();
+    const brush = document.createElement("canvas");
+    brush.width = 50; brush.height = 28;
+    const grain = brush.getContext("2d");
+    const field = { x: 170, y: 175, w: 420, h: 80 };
+    const clue = "林月琴舊畫室", clueFont = "bold 46px 'Noto Serif TC', serif";
+  
+    paper.fillStyle = "#e9e2cf"; paper.fillRect(0, 0, W, H);
+    for (let i = 0; i < 5200; i++) {
+      paper.fillStyle = i % 3 ? "rgba(105,82,56,.09)" : "rgba(255,255,249,.4)";
+      paper.fillRect(Math.random() * W, Math.random() * H, 1 + Math.random() * 4, 1);
+    }
+    paper.fillStyle = "#5a4a3a"; paper.font = "20px serif";
+    paper.fillText("市立霧港美術館　出庫單（正本）", 30, 40);
+    paper.fillText("時間：18:56　　品項：器材退庫（恆溫運輸箱）", 30, 90);
+    paper.fillText("申請／簽核：林書妍", 30, 130);
+    paper.fillText("目的地：", 60, 222);
+    paper.fillText("貨物欄：（空白）", 30, 300);
+    paper.strokeStyle = "#8a7a66"; paper.strokeRect(field.x, field.y, field.w, field.h);
+  
+    for (let i = 0; i < 1200; i++) {
+      const x = Math.random() * 50, y = Math.random() * 28;
+      const edge = 1 - Math.hypot((x - 25) / 25, (y - 14) / 14);
+      if (edge <= 0) continue;
+      grain.fillStyle = `rgba(48,46,44,${edge * 0.65})`;
+      grain.fillRect(x, y, 1 + Math.random() * 4, 1);
+    }
+    graphite.beginPath(); graphite.rect(field.x, field.y, field.w, field.h); graphite.clip();
     function draw() {
-      paper();
-      ctx.drawImage(strokes, 0, 0);
-      const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H;
-      const x = tmp.getContext("2d"); x.drawImage(text, 0, 0);
-      x.globalCompositeOperation = "destination-in"; x.drawImage(strokes, 0, 0);
-      ctx.globalAlpha = 0.95; ctx.drawImage(tmp, 0, 0); ctx.globalAlpha = 1;
+      ctx.drawImage(paper.canvas, 0, 0);
+      shaded.clearRect(0, 0, W, H);
+      shaded.drawImage(graphite.canvas, 0, 0);
+      shaded.save();
+      shaded.font = clueFont; shaded.textBaseline = "middle";
+      shaded.globalCompositeOperation = "source-atop";
+      shaded.fillStyle = "rgba(49,40,33,.85)"; shaded.fillText(clue, 191, 215);
+      shaded.globalCompositeOperation = "destination-out";
+      shaded.fillStyle = "rgba(255,255,255,.88)"; shaded.fillText(clue, 190, 213);
+      shaded.restore();
+      ctx.drawImage(shaded.canvas, 0, 0);
     }
     function coverage() {
-      const d = sctx.getImageData(field.x, field.y, field.w, field.h).data;
-      let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 40) n++;
-      return n / (d.length / 16);
+      const pixels = graphite.getImageData(field.x, field.y, field.w, field.h).data;
+      let count = 0;
+      for (let i = 3; i < pixels.length; i += 16) if (pixels[i] > 40) count++;
+      return count / (pixels.length / 16);
     }
-    let down = false;
-    const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
-    function rub(e) {
-      if (!down || done) return;
-      const [px, py] = pos(e);
-      sctx.fillStyle = "rgba(70,70,75,0.35)";
-      for (let i = 0; i < 6; i++) { sctx.beginPath(); sctx.arc(px + (Math.random() - 0.5) * 16, py + (Math.random() - 0.5) * 16, 9, 0, Math.PI * 2); sctx.fill(); }
-      draw();
-      if (coverage() > 0.55) {
-        done = true; $("rub-hint").textContent = "壓痕浮現了：目的地「林月琴舊畫室」。";
-        setTimeout(() => addEvidence("E4"), 900);
+    let pointer = null, previous = null, frame = 0, done = false, lastSound = 0;
+    function paint(event) {
+      if (event.pointerId !== pointer || done) return;
+      const rect = cv.getBoundingClientRect();
+      const x = (event.clientX - rect.left) * W / rect.width;
+      const y = (event.clientY - rect.top) * H / rect.height;
+      if (x < 0 || y < 0 || x > W || y > H) { previous = null; return; }
+      const [lastX, lastY] = previous || [x, y];
+      const steps = Math.max(1, Math.ceil(Math.hypot(x - lastX, y - lastY) / 6));
+      for (let i = 1; i <= steps; i++) {
+        const ratio = i / steps;
+        graphite.drawImage(brush, lastX + (x - lastX) * ratio - 25, lastY + (y - lastY) * ratio - 14);
       }
+      previous = [x, y];
+      const now = performance.now();
+      if (x >= field.x && x <= field.x + field.w && y >= field.y && y <= field.y + field.h && now - lastSound > 125) {
+        tone(1050 + Math.random() * 280, 0.045, "triangle", 0.009);
+        lastSound = now;
+      }
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!cv.isConnected) return;
+        draw();
+        if (coverage() <= 0.55) return;
+        done = true;
+        $("rub-hint").textContent = `壓痕浮現了：目的地「${clue}」。`;
+        if (animateEffects()) setTimeout(() => addEvidence("E4", cv.isConnected), 750);
+        else addEvidence("E4");
+      });
     }
-    cv.addEventListener("pointerdown", (e) => { down = true; cv.setPointerCapture(e.pointerId); rub(e); });
-    cv.addEventListener("pointermove", rub);
-    cv.addEventListener("pointerup", () => { down = false; });
+    cv.addEventListener("pointerdown", (event) => {
+      if (pointer !== null || done || event.button !== 0) return;
+      pointer = event.pointerId;
+      cv.setPointerCapture(pointer);
+      paint(event);
+    });
+    cv.addEventListener("pointermove", paint);
+    cv.addEventListener("lostpointercapture", (event) => {
+      if (event.pointerId !== pointer) return;
+      pointer = null; previous = null;
+    });
     draw();
   }
 
@@ -718,7 +854,7 @@
     }
     function drawFoundPulse(target, now) {
       const age = now - target.foundAt;
-      if (!target.foundAt || age > 720) return;
+      if (!animateEffects() || !target.foundAt || age > 720) return;
       const p = age / 720;
       ctx.save(); ctx.strokeStyle = "rgba(205, 228, 255, " + (0.72 * (1 - p)) + ")";
       ctx.lineWidth = 2; ctx.beginPath();
@@ -758,11 +894,16 @@
 
       const n = targets.filter((t) => t.found).length;
       const hintEl = $("uv-hint");
-      if (!hintEl) return; // 視窗已關閉
-      hintEl.textContent = "已發現 " + n + " / 2" + (n === 1 ? "（還有一處，留意畫面角落）" : "");
-      if (n === 2 && !finished) {
-        finished = true; hintEl.textContent = "清漆下藏著一名女子與署名「林月琴」。";
-        setTimeout(() => addEvidence("E5"), 1200);
+      if (hintEl && !finished) {
+        if (n < 2) {
+          const message = "已發現 " + n + " / 2" + (n === 1 ? "（還有一處，留意畫面角落）" : "");
+          if (hintEl.textContent !== message) hintEl.textContent = message;
+        } else {
+          finished = true;
+          hintEl.textContent = "清漆下藏著一名女子與署名「林月琴」。";
+          if (animateEffects()) setTimeout(() => addEvidence("E5", cv.isConnected), 1200);
+          else addEvidence("E5");
+        }
       }
       requestAnimationFrame(frame);
     }
@@ -789,7 +930,8 @@
       <div class="puzzle dial">
         <p class="kicker">黃銅雕花木匣</p>
         <h2 class="red-title">轉動三個刻度</h2>
-        <div class="dials">${[0, 1, 2].map((i) => `<div class="dial-col"><button data-d="${i},1">▲</button><div class="drum" id="drum${i}">${sets[i][0]}</div><button data-d="${i},-1">▼</button></div>`).join("")}</div>
+        <div class="brass-lock"><div class="dials">${[0, 1, 2].map((i) => `<div class="dial-col"><button data-d="${i},1" aria-label="第 ${i + 1} 輪向上">▲</button><div class="drum"><span id="drum${i}">${sets[i][0]}</span></div><button data-d="${i},-1" aria-label="第 ${i + 1} 輪向下">▼</button></div>`).join("")}</div>
+          <div class="brass-bolts" aria-hidden="true"><i></i><i></i><i></i></div></div>
         <button class="red-btn" id="dial-try">拉開扣鎖</button>
         <p class="hint-line" id="dial-hint">${flag("sawR07") ? "這個字母加數字的格式……好像在哪裡看過。" : "一個字母、兩個數字。"}</p>
         ${closeBtn()}
@@ -798,20 +940,45 @@
     box.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", () => {
       const [i, d] = b.dataset.d.split(",").map(Number);
       idx[i] = (idx[i] + d + sets[i].length) % sets[i].length;
-      $("drum" + i).textContent = sets[i][idx[i]]; tone(800, 0.03, "square", 0.04);
+      const drum = $("drum" + i);
+      drum.textContent = sets[i][idx[i]];
+      if (animateEffects() && drum.animate) {
+        drum.getAnimations().forEach((animation) => animation.cancel());
+        drum.animate([{ transform: `translateY(${d * 18}px) rotateX(${d * 50}deg)`, opacity: 0.3 },
+          { transform: "none", opacity: 1 }], { duration: 170, easing: "ease-out" });
+      }
+      tone(560 + i * 85, 0.045, "triangle", 0.05);
+      tone(1800, 0.025, "square", 0.012);
     }));
     $("dial-try").addEventListener("click", () => {
       const code = idx.map((v, i) => sets[i][v]).join("");
-      if (code === "R07") { setFlag("boxOpen"); sfx.unlock(); showBoxContents(); }
-      else { sfx.deny(); $("dial-hint").textContent = "扣鎖紋風不動。"; box.querySelector(".dials").classList.add("shake-x"); setTimeout(() => box.querySelector(".dials")?.classList.remove("shake-x"), 400); }
+      const lock = box.querySelector(".brass-lock");
+      if (code !== "R07") {
+        sfx.deny(); $("dial-hint").textContent = "扣鎖紋風不動。";
+        if (animateEffects()) {
+          lock.classList.remove("shake-x");
+          void lock.offsetWidth;
+          lock.classList.add("shake-x");
+        }
+        return;
+      }
+      setFlag("boxOpen"); render(); sfx.unlock();
+      if (!animateEffects()) return showBoxContents();
+      box.querySelectorAll("[data-d], #dial-try").forEach((button) => { button.disabled = true; });
+      $("dial-hint").textContent = "鎖栓鬆開了。";
+      lock.classList.add("brass-unlock");
+      [0, 0.12, 0.24].forEach((delay) => tone(115, 0.085, "square", 0.025, delay));
+      setTimeout(() => { if (lock.isConnected) showBoxContents(true); }, 590);
     });
   }
-  function showBoxContents() {
+  function showBoxContents(opening = false) {
     const obj = GD.ENV_OBJECTS.find((o) => o.id === "OBJ_BRASS_BOX");
     const pic = art.closeup_box_contents
       ? `<div class="pic-wrap"><img src="${art.closeup_box_contents.src}" alt=""/><span class="pic-tag" style="left:38%;top:58%">作者：沈景川（紅筆圈起）</span><span class="pic-tag" style="left:62%;top:28%">林月琴舊畫室</span></div>`
       : `<div class="inspect-icon">📜</div>`;
-    openOverlay(`<div class="closeup"><h2 class="red-title">木匣裡的東西</h2>${pic}<p>${obj.summary}</p>${closeBtn()}</div>`, "wide");
+    openOverlay(`<div class="closeup"><h2 class="red-title">木匣裡的東西</h2>
+      <div class="box-reveal${opening ? " opening" : ""}">${pic}${opening ? '<div class="box-lid" aria-hidden="true"></div>' : ""}</div>
+      <p>${obj.summary}</p>${closeBtn()}</div>`, "wide");
   }
   function showPatrolMap() {
     const text = "巡邏路線：保全 19:05 才巡到 B 展廳。圖下方標著清潔員王冠宇當班的「B1 器材室」。";
@@ -889,7 +1056,8 @@
   // 版面：法庭背景＋中央證人大立繪＋底部舊紙對話框；左側切換證人，右側為提問或證物欄
   let courtTab = "ask", courtWitness = "cleaner", pick = { stmt: null }, verdictPick = { suspect: null, reason: null };
   let courtLine = null; // 對話框目前顯示的那句 { who, text, tone }
-  function court(tab = courtTab, witnessId = courtWitness) {
+  function court(tab = courtTab, witnessId = courtWitness, newClue = null) {
+    const previousScroll = tab === "challenge" ? $("overlay-box").querySelector(".challenge-board")?.scrollTop : null;
     S.phase = "court"; courtTab = tab; courtWitness = witnessId; save();
     if (tab === "verdict" && S.ending) return ending(0);
     const w = GD.WITNESSES[witnessId];
@@ -909,26 +1077,31 @@
     }
     if (tab === "challenge") {
       // 對質板：上方進度 → ① 選證言 → ② 出示證物；對話框顯示審判長／證人的反應
-      const brokenStmt = Object.entries(GD.CORRECT_CHALLENGES).filter(([, v]) => S.clues.includes(v.clue_id)).map(([k]) => k.split("|")[0]);
+      const solved = Object.entries(GD.CORRECT_CHALLENGES).filter(([, hit]) => S.clues.includes(hit.clue_id));
+      const brokenStmt = new Set(solved.map(([pair]) => pair.split("|")[0]));
+      const latestStatement = solved.find(([, hit]) => hit.clue_id === newClue)?.[0].split("|")[0];
       const progress = GD.REQUIRED_CLUES.map((cid, i) => {
         const done = S.clues.includes(cid);
         const entry = Object.values(GD.CORRECT_CHALLENGES).find((v) => v.clue_id === cid);
-        return `<div class="clue-slot ${done ? "done" : ""}"><span class="clue-no">矛盾${"一二三四"[i]}</span><span>${done ? entry.summary : "尚未揭穿"}</span></div>`;
+        return `<div class="clue-slot ${done ? "done" : ""}${cid === newClue ? " new-clue" : ""}"><span class="clue-no">矛盾${"一二三四"[i]}</span><span>${done ? entry.summary : "尚未揭穿"}</span></div>`;
       }).join("");
       const stmts = Object.entries(GD.STATEMENTS).map(([id, st]) => {
-        const wit = GD.WITNESSES[st.witness_id], broken = brokenStmt.includes(id);
+        const wit = GD.WITNESSES[st.witness_id], broken = brokenStmt.has(id);
+        const justBroken = latestStatement === id;
         return `<button class="t-card ${pick.stmt === id ? "on" : ""} ${broken ? "broken" : ""}" data-s="${id}" ${broken ? "disabled" : ""}>
-          <img src="${asset(wit.image)}" alt=""/><span class="t-body"><b>${st.witness_name}</b><small>${wit.role}</small>「${st.text}」</span>${broken ? `<span class="stamp">已揭穿</span>` : ""}</button>`;
+          <img src="${asset(wit.image)}" alt=""/><span class="t-body"><b>${st.witness_name}</b><small>${wit.role}</small>「${st.text}」</span>${broken ? `<span class="stamp${justBroken ? " stamp-fresh" : ""}">矛盾成立</span>` : ""}</button>`;
       }).join("");
       const evs = GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) => `<div class="e-card ${pick.stmt ? "" : "off"}">
           <button class="e-main" data-e="${e.id}" ${pick.stmt ? "" : "disabled"}><img src="${asset(e.image)}" alt=""/><span class="e-id">${e.id}</span><b>${e.title}</b><small>${e.time_hint}</small></button>
           <button class="e-info" data-info="${e.id}" title="看證物內容">內容</button></div>`).join("");
       center = `<div class="challenge-board">
         <div class="clue-progress">${progress}</div>
+        <div class="challenge-pairs">
         <p class="step-title"><span class="step-no">1</span>選一段你認為有矛盾的證言</p>
         <div class="t-row">${stmts}</div>
         <p class="step-title ${pick.stmt ? "" : "dim"}"><span class="step-no">2</span>${pick.stmt ? `出示能推翻「${GD.STATEMENTS[pick.stmt].witness_name}」證言的證物（點證物即出示）` : "先選好證言，再出示證物"}</p>
-        <div class="e-row">${evs}</div></div>`;
+        <div class="e-row">${evs}</div>
+        <canvas class="court-links" aria-hidden="true"></canvas></div></div>`;
       if (!line || line.mode !== "challenge") line = { mode: "challenge", who: "審判長", text: pick.stmt ? "請出示能推翻這段證言的證物。" : `辯方，請指出證言與證物的矛盾。（還需 ${GD.REQUIRED_CLUES.length - S.clues.length} 組）` };
     }
     if (tab === "verdict") {
@@ -957,7 +1130,94 @@
       </div>`, "full");
     courtLine = line;
     bindCourt(tab, witnessId);
+    if (tab === "challenge") {
+      const board = $("overlay-box").querySelector(".challenge-board");
+      if (previousScroll != null) board.scrollTop = previousScroll;
+      const selected = board.querySelector(".t-card.on");
+      const evidenceRow = board.querySelector(".e-row");
+      const evidenceTop = evidenceRow.getBoundingClientRect().top;
+      const visible = board.getBoundingClientRect();
+      if (selected && evidenceTop >= visible.bottom) {
+        board.scrollTop += evidenceTop - visible.top - board.clientHeight * 0.35;
+      }
+      mountCourtLinks(board, newClue);
+    }
   }
+  function mountCourtLinks(board, newClue) {
+    const pairs = board.querySelector(".challenge-pairs");
+    const canvas = pairs.querySelector(".court-links");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const links = Object.entries(GD.CORRECT_CHALLENGES)
+      .filter(([, hit]) => S.clues.includes(hit.clue_id))
+      .map(([key, hit]) => {
+        const [statement, evidence] = key.split("|");
+        return {
+          from: pairs.querySelector(`[data-s="${statement}"]`),
+          to: pairs.querySelector(`[data-e="${evidence}"]`)?.closest(".e-card"),
+          fresh: hit.clue_id === newClue,
+        };
+      })
+      .filter(({ from, to }) => from && to);
+    if (!links.length) return;
+    links.forEach(({ from, to }) => {
+      from.classList.add("linked");
+      to.classList.add("linked");
+    });
+    const duration = newClue && animateEffects() ? 470 : 0;
+    const start = performance.now();
+    let frame = 0;
+    function draw(now) {
+      frame = 0;
+      if (!canvas.isConnected) return;
+      const area = pairs.getBoundingClientRect();
+      if (!area.width || !area.height) return;
+      const scale = Math.min(devicePixelRatio || 1, 1.5);
+      const width = Math.round(area.width * scale), height = Math.round(area.height * scale);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0, 0, area.width, area.height);
+      const progress = duration ? Math.min(1, (now - start) / duration) : 1;
+      links.forEach(({ from, to, fresh }) => {
+        const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+        const x1 = a.left + a.width / 2 - area.left, y1 = a.bottom - area.top;
+        const x2 = b.left + b.width / 2 - area.left, y2 = b.top - area.top;
+        const bend = Math.max(16, (y2 - y1) * 0.42);
+        const middle = Math.min(area.width - 5, Math.max(5, x1 - a.width / 2 + 4));
+        const long = y2 - y1 > 95;
+        const cx1 = long ? middle : x1, cy1 = y1 + bend;
+        const cx2 = long ? middle : x2, cy2 = y2 - bend;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        const end = fresh ? progress : 1;
+        for (let i = 1; i <= 28; i++) {
+          const t = end * i / 28, inv = 1 - t;
+          const a0 = inv ** 3, a1 = 3 * inv ** 2 * t, a2 = 3 * inv * t ** 2, a3 = t ** 3;
+          ctx.lineTo(a0 * x1 + a1 * cx1 + a2 * cx2 + a3 * x2,
+            a0 * y1 + a1 * cy1 + a2 * cy2 + a3 * y2);
+        }
+        ctx.lineCap = "round";
+        ctx.lineWidth = fresh && progress < 1 ? 3 : 2;
+        ctx.strokeStyle = fresh && progress < 1 ? "#f47563" : "#d66358";
+        ctx.stroke();
+      });
+      if (progress < 1) schedule();
+    }
+    function schedule() { if (!frame) frame = requestAnimationFrame(draw); }
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    observer?.observe(pairs);
+    links.forEach(({ from, to }) => { observer?.observe(from); observer?.observe(to); });
+    window.addEventListener("resize", schedule);
+    clearOverlayEffects = () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(frame);
+      clearOverlayEffects = () => {};
+    };
+    schedule();
+  }
+
   function portraitStage(wid) {
     const w = GD.WITNESSES[wid];
     return `<div class="stand"><img src="${asset(w.image)}" alt="${w.name}"/><span class="stand-name">${w.name}<small>${w.role}</small></span></div>`;
@@ -1025,12 +1285,20 @@
   function present(evId) {
     const hit = GD.CORRECT_CHALLENGES[`${pick.stmt}|${evId}`];
     if (hit && !S.clues.includes(hit.clue_id)) {
-      S.clues.push(hit.clue_id); const wid = GD.STATEMENTS[pick.stmt].witness_id; pick.stmt = null;
-      sfx.objection(); objection(); save();
-      setTimeout(() => {
+      S.clues.push(hit.clue_id);
+      const wid = GD.STATEMENTS[pick.stmt].witness_id;
+      pick.stmt = null;
+      const board = $("overlay-box").querySelector(".challenge-board");
+      save(); sfx.objection();
+      const showHit = () => {
+        if (!board.isConnected) return;
         courtLine = { mode: "challenge", who: GD.WITNESSES[wid].name, text: hit.fallback_reaction, tone: "hit" };
-        court("challenge", wid);
-      }, 900);
+        court("challenge", wid, hit.clue_id);
+      };
+      if (!animateEffects()) return showHit();
+      board.querySelectorAll("[data-s], [data-e], [data-info]").forEach((button) => { button.disabled = true; });
+      objection();
+      setTimeout(showHit, 900);
     } else if (hit) {
       courtLine = { mode: "challenge", who: "審判長", text: "這組矛盾已經指出過了。" }; court("challenge");
     } else {
@@ -1061,6 +1329,7 @@
     const pages = S.ending.ok ? goodEnding() : [{ image: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "判決", title: "有罪",
       text: "你的指控說服不了審判長。王冠宇被判有罪……玻璃裡的那個人，仍被鎖在畫框裡。", last: "retry" }];
     const p = pages[i];
+    if (S.ending.ok && p.reconstruction) return showReconstruction(p, i, pages.length);
     const img = p.art ? (art[p.art] ? art[p.art].src : asset(p.fallback)) : asset(p.image);
     const btns = p.last === "retry" ? `<button class="red-btn" id="retry">重新推理</button>`
       : p.last === "restart" ? `<button class="ghost-btn" id="restart">重新開始</button>`
@@ -1070,7 +1339,7 @@
       <div class="pro-actions"><span class="page-no">${i + 1} / ${pages.length}</span>${i > 0 ? `<button class="ghost-btn" id="end-prev">上一張</button>` : ""}${btns}</div></div>`, "full");
     $("end-next")?.addEventListener("click", (e) => {
       const f = fx3d(), n = pages[i + 1];
-      if (!f || !n) return ending(i + 1);
+      if (!f || !n || n.reconstruction) return ending(i + 1);
       e.currentTarget.disabled = true;
       const src = n.art ? (art[n.art] ? art[n.art].src : asset(n.fallback)) : asset(n.image);
       f.reveal({ src, duration: 1400 }).catch(() => {}).finally(() => ending(i + 1)); // 下一張從墨暈裡浮現
@@ -1080,13 +1349,52 @@
     $("restart")?.addEventListener("click", () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); });
     rustle();
   }
+  function showReconstruction(page, pageIndex, pageCount) {
+    const steps = page.reconstruction;
+    openOverlay(`<div class="prologue ending-page reconstruction">
+      <div class="reconstruction-views" aria-hidden="true"></div>
+      <div class="pro-band">
+        <p class="pro-chapter">${page.kicker}</p><h2>${page.title}</h2>
+        <div class="reconstruction-times" role="group" aria-label="案發時間">
+          ${steps.map(({ time }, i) => `<button class="ghost-btn" data-time="${i}" aria-pressed="false">${time}</button>`).join("")}
+        </div>
+        <p id="reconstruction-text" aria-live="polite"></p>
+      </div>
+      <div class="pro-actions"><span class="page-no">${pageIndex + 1} / ${pageCount}</span>
+        <button class="ghost-btn" id="end-prev">上一張</button><button class="red-btn" id="end-next">繼續</button></div>
+    </div>`, "full");
+    const view = $("overlay-box").querySelector(".reconstruction-views");
+    const timeline = $("overlay-box").querySelectorAll("[data-time]");
+    function showStep(index) {
+      const step = steps[index];
+      const still = document.createElement("div");
+      still.className = "reconstruction-still";
+      still.style.backgroundImage = `url("${asset(SCENES[step.scene].image)}")`;
+      if (view.children.length > 1) view.firstElementChild.remove();
+      view.appendChild(still);
+      $("reconstruction-text").textContent = step.text;
+      timeline.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
+    }
+    timeline.forEach((button, index) => button.addEventListener("click", () => {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      rustle(); showStep(index);
+    }));
+    $("end-prev").addEventListener("click", () => ending(pageIndex - 1));
+    $("end-next").addEventListener("click", () => ending(pageIndex + 1));
+    showStep(0); rustle();
+  }
+
   function goodEnding() {
     const box = GD.ENV_OBJECTS.find((o) => o.id === "OBJ_BRASS_BOX");
     return [
       { image: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "判決", title: "無罪",
         text: "審判長宣判：被告王冠宇無罪。\n移走《海霧港灣》的人，是策展人林書妍。" },
-      { image: GD.SCENE_IMAGES?.museum || "assets/scene_museum.jpg", kicker: "真相重建", title: "那一晚的十五分鐘",
-        text: "18:41，林書妍用策展人專用的管理帳號，把 B 展廳的感應器切成旁路。\n18:42，她刷卡走進展廳。夜間側光同時亮起——玻璃裡浮出的第六道人影，只是光照在原作清漆下的隱藏人像。\n她把原作換成修復室編號 R-07 的仿作。18:54 警報恢復，18:56，一只標著「器材退庫」的恆溫箱由她簽核，從西側裝卸區出館。" },
+      { kicker: "真相重建", title: "那一晚的十五分鐘", reconstruction: [
+        { time: "18:41", scene: "security", text: "林書妍用策展人專用的管理帳號，把 B 展廳的感應器切成旁路。" },
+        { time: "18:42", scene: "gallery", text: "林書妍刷卡進入展廳。夜間側光照亮原作清漆下的隱藏人像，玻璃裡多出的就是這道人影。她把原作換成 R-07 仿作。" },
+        { time: "18:54", scene: "security", text: "B 展廳的警報恢復運作，畫已經被調包。" },
+        { time: "18:56", scene: "loading_dock", text: "林書妍簽核的恆溫箱以「器材退庫」名義，從西側裝卸區出館。" },
+      ] },
       { art: "closeup_box_contents", fallback: GD.SCENE_IMAGES?.curator_office || "assets/scene_curator_office.jpg", kicker: "動機", title: "被刮掉的名字",
         text: `原作清漆下藏著一名女子，旁邊是被覆蓋的署名「林月琴」——林書妍的外祖母。館藏卡與明早的拍賣目錄，卻只列了畫家沈景川。\n${flag("boxOpen") ? box.summary : "董事會否決了補列共同創作者。她選擇在目錄公開之前，把畫帶走。"}` },
       { art: "ending_dawn", fallback: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "其他人", title: "天亮之後",
