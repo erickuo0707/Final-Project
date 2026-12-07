@@ -438,3 +438,6 @@ body.fx-on #scene-img { visibility: hidden; }
 @keyframes ev-pop { from { transform: scale(.85); filter: brightness(2.2) sepia(1); opacity: 0; } }
 /* 3D 轉場播放中：暫停點擊 */
 .stage.busy { pointer-events: none; }
+/* 邊緣熱區的標籤往畫面內側對齊 */
+.hotspot.lbl-l::after { left: 0; transform: none; }
+.hotspot.lbl-r::after { left: auto; right: 0; transform: none; }

@@ -345,7 +345,8 @@
       if (h.show && !h.show()) continue;
       const b = document.createElement("button");
       const kind = h.exit ? "exit" : h.item ? "item" : "look";
-      b.className = "hotspot " + kind;
+      // 靠近畫面左右邊緣的熱區，標籤改成往內對齊，避免字被切掉
+      b.className = "hotspot " + kind + (h.x + h.w / 2 < 18 ? " lbl-l" : h.x + h.w / 2 > 82 ? " lbl-r" : "");
       // 每個可互動的地方都放一個看得見的小圖示：出口用樓梯／門，小物件用放大鏡，可撿的道具閃一下光
       let iconName = "icon_look", glyph = "◎";
       if (h.exit) {
@@ -367,7 +368,10 @@
     }
     renderInventory();
     $("file-count").textContent = `${S.evidence.length}/${GD.EVIDENCE.length}`;
-    $("btn-court").classList.toggle("hidden", !(S.evidence.length === GD.EVIDENCE.length));
+    // 五項證物齊全、而且打開過策展人辦公室的木匣（動機）才能開庭
+    const courtReady = S.evidence.length === GD.EVIDENCE.length && flag("boxOpen");
+    $("btn-court").classList.toggle("hidden", !courtReady);
+    if (courtReady && !flag("courtReadyTold")) { setFlag("courtReadyTold"); setTimeout(() => narrate("證物和動機都齊了。左上角的「開庭」已經可以按了。", 5000), 400); }
     save();
   }
   function renderInventory() {
@@ -817,7 +821,7 @@
     if (!hasEv("E5")) return "帶著紫外線手電筒回 B 展廳，照照那幅畫。";
     if (!flag("officeOpen")) return "出庫單上的簽名……鑰匙串上有一把標著「策展」。去 B 展廳西側迴廊。";
     if (!flag("boxOpen")) return "辦公桌上的黃銅木匣：一個字母、兩個數字。";
-    return "證物齊了。點左上角「開庭」。";
+    return "證物和動機都齊了。點左上角「開庭」。";
   }
 
   // ---------------- 法庭（視覺小說式） ----------------
