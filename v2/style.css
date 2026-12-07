@@ -210,8 +210,12 @@ body.has-band-art .ending-page .pro-band { padding: 50px 104px 46px; }
 
 /* 標題畫面 */
 .title-screen { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; text-align: center;
-  background: radial-gradient(ellipse at 50% 40%, rgba(120, 12, 18, .35), transparent 60%), url("../assets/prologue_1.jpg") center / cover; }
-.title-screen::before { content: ""; position: absolute; inset: 0; background: rgba(5, 2, 2, .72); }
+  background: #050303; }
+/* 底圖和特效用同一張 B 展廳，特效載入前後不會換成另一張圖 */
+.title-screen::after { content: ""; position: absolute; inset: 0; z-index: -1; background: url("../assets/scene_museum.jpg") center / cover; filter: saturate(0.82) contrast(1.05) brightness(0.9); }
+.title-screen { isolation: isolate; }
+.title-screen::before { content: ""; position: absolute; inset: 0; z-index: 1; background: radial-gradient(ellipse at 50% 45%, rgba(5, 2, 2, .2), rgba(5, 2, 2, .6) 75%); }
+.title-inner { z-index: 2; }
 .title-inner { position: relative; padding: 20px; }
 .title-kicker { color: #e0545a; letter-spacing: .4em; font-size: 14px; }
 .title-main { margin: 10px 0; font-size: clamp(44px, 9vw, 96px); line-height: 1.15; letter-spacing: .18em; color: #f3e2d2; text-shadow: 0 0 24px var(--red-glow), 0 4px 0 #3a0a0c; }
@@ -421,7 +425,6 @@ body.fx-on #scene-img { visibility: hidden; }
 
 /* 標題畫面：背景改由 fx.js 以 B 展廳 shader 繪製 */
 .title-screen .fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.title-screen.fx-title::before { background: radial-gradient(ellipse at 50% 45%, rgba(5, 2, 2, .35), rgba(5, 2, 2, .78) 70%); }
 
 /* 獲得證物：金色光芒與圖片浮出 */
 .evidence-card.fresh { position: relative; overflow: clip; } /* 光芒不撐出捲軸 */
