@@ -567,18 +567,18 @@
     if (S.evidence.length === GD.EVIDENCE.length && !flag("boxOpen"))
       setTimeout(() => narrate("五項證物都收進卷宗了。但林書妍為什麼要這麼做？去她的辦公室找找動機，再開庭。", 6000), 400);
   }
-  function showEvidence(id, again) {
+  function showEvidence(id, again, back = null, backLabel = "返回") {
     const e = evidenceById[id];
-    openOverlay(`
-      <div class="evidence-card ${again ? "" : "fresh"}">
-        <p class="kicker">${again ? "卷宗" : "獲得證物"}・${e.id}</p>
-        <h2 class="red-title">${e.title}</h2>
-        <div class="evidence-visual"><img src="${asset(e.image)}" alt="${e.title}" />${again ? "" : `<span class="evidence-stamp" aria-hidden="true">${e.id}・已入卷</span>`}</div>
-        <p class="time">${e.time_hint}</p>
-        <p>${e.detail}</p>
-        ${closeBtn(again ? "返回" : "收進卷宗")}
-      </div>`);
-    render();
+    openOverlay(`<section class="evidence-card" aria-labelledby="evidence-title">
+      <header class="patrol-header"><h2 id="evidence-title">${e.title}</h2>
+        ${back ? `<button class="ghost-btn close-ov" id="evidence-back">${backLabel}</button>` : closeBtn(again ? "返回" : "繼續調查")}</header>
+      <div class="evidence-reading">
+        <img src="${asset(e.image)}" alt="" />
+        <div><p class="evidence-state">${e.id}${again ? "" : " · 已收進卷宗"}</p>
+          <p class="time">${e.time_hint}</p><p>${e.detail}</p></div>
+      </div></section>`, "wide reading-overlay");
+    if (back) $("evidence-back").addEventListener("click", back);
+    if (!again) render();
   }
 
   // ---------------- 機關 1：門禁主機密碼鎖 ----------------
@@ -1141,17 +1141,34 @@
   }
 
   // ---------------- 卷宗、地圖、提示 ----------------
-  function openFile() {
-    const cells = GD.EVIDENCE.map((e) => hasEv(e.id)
-      ? `<button class="file-cell" data-ev="${e.id}"><img src="${asset(e.image)}" alt=""/><span>${e.id}・${e.title}</span></button>`
-      : `<div class="file-cell locked"><span>${e.id}・？？？</span></div>`).join("");
-    const tl = GD.CASE_TIMELINE.map((n) => (n.evidence === null || hasEv(n.evidence))
-      ? `<li><b>${n.time}</b>　${n.event}<br/><small>${n.detail}</small></li>`
-      : `<li class="locked"><b>？？：？？</b>　尚未查證</li>`).join("");
-    openOverlay(`<div class="file"><h2 class="red-title">卷宗</h2><div class="file-grid">${cells}</div>
-      <button class="ghost-btn file-compare-btn" id="compare-evidence" ${S.evidence.length < 2 ? "disabled" : ""}>比對證物</button><h3>當晚時間軸</h3><ul class="timeline">${tl}</ul>${closeBtn()}</div>`, "wide");
-    $("overlay-box").querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => showEvidence(b.dataset.ev, true)));
-    $("compare-evidence").addEventListener("click", showComparison);
+  function openFile(view = "evidence") {
+    const list = GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) =>
+      `<li><button data-ev="${e.id}"><span>${e.id}</span><span><b>${e.title}</b><small>${e.time_hint}</small></span><span aria-hidden="true">›</span></button></li>`).join("");
+    const timeline = GD.CASE_TIMELINE.filter((entry) => entry.evidence === null || hasEv(entry.evidence))
+      .map((entry) => `<li><b>${entry.time}</b><div>${entry.event}<small>${entry.detail}</small></div></li>`).join("");
+    openOverlay(`<section class="file" aria-labelledby="file-heading">
+      <header class="patrol-header"><h2 id="file-heading">卷宗 <small>${S.evidence.length}／${GD.EVIDENCE.length}</small></h2>${closeBtn()}</header>
+      <div class="file-views" role="group" aria-label="卷宗分類">
+        <button data-file-view="evidence" aria-pressed="${view === "evidence"}">證物</button>
+        <button data-file-view="timeline" aria-pressed="${view === "timeline"}">時間軸</button>
+        ${view === "evidence" && S.evidence.length >= 2 ? '<button id="compare-evidence">比對證物</button>' : ""}
+      </div>
+      ${view === "evidence" ? (list ? `<ul class="file-list">${list}</ul>` : '<p class="hint-line">取得證物後會顯示在這裡。</p>')
+        : `<ul class="file-timeline">${timeline}</ul>`}
+    </section>`, "wide reading-overlay");
+    $("overlay-box").querySelectorAll("[data-file-view]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.fileView === view) return;
+      openFile(b.dataset.fileView);
+      $("overlay-box").querySelector('[aria-pressed="true"]').focus();
+    }));
+    $("overlay-box").querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.ev;
+      showEvidence(id, true, () => {
+        openFile();
+        $("overlay-box").querySelector(`[data-ev="${id}"]`).focus();
+      }, "返回卷宗");
+    }));
+    $("compare-evidence")?.addEventListener("click", showComparison);
   }
   function showComparison() {
     const evidence = GD.EVIDENCE.filter((entry) => hasEv(entry.id));
@@ -1245,20 +1262,21 @@
   let courtLine = null; // 對話框目前顯示的那句 { who, text, tone }
   let pendingQuestion = null;
   function court(tab = courtTab, witnessId = courtWitness, newClue = null) {
-    const previousScroll = tab === "challenge" ? $("overlay-box").querySelector(".challenge-board")?.scrollTop : null;
+    const previousScroll = tab === "challenge" ? $("overlay-box").querySelector(".court-challenge")?.scrollTop : null;
     S.phase = "court"; courtTab = tab; courtWitness = witnessId; save();
     if (tab === "verdict" && S.ending) return ending(0);
     const w = GD.WITNESSES[witnessId];
     const tabs = [["ask", "詢問證人"], ["challenge", `對質 ${S.clues.length}/${GD.REQUIRED_CLUES.length}`], ["verdict", "結案"]]
-      .map(([k, l]) => `<button class="court-tab ${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("");
+      .map(([k, l]) => `<button class="court-tab ${tab === k ? "on" : ""}" data-tab="${k}" aria-current="${tab === k ? "page" : "false"}">${l}</button>`).join("");
     let side = "", line = courtLine, center = "";
     if (tab === "ask") {
       const disabled = pendingQuestion ? "disabled" : "";
       const quick = w.sample_questions.filter(([, req]) => !req || hasEv(req))
         .map(([q]) => `<button class="quick" data-q="${escapeHtml(q)}" ${disabled}>${escapeHtml(q)}</button>`).join("");
-      side = `<div class="court-side"><p class="side-title">提問</p>${quick}
+      side = `<div class="court-side">
         <form class="ask-form" id="ask-form"><input id="ask-input" maxlength="120" placeholder="自己問${w.name}……" autocomplete="off" ${disabled}/><button class="red-btn" ${disabled}>問</button></form>
-        <button class="ghost-btn log-btn" id="log-btn">對話紀錄（${S.chat[witnessId].length}）</button></div>`;
+        ${quick ? `<details class="quick-questions"><summary>快捷提問</summary>${quick}</details>` : ""}
+        <button class="ghost-btn log-btn" id="log-btn">對話紀錄</button></div>`;
       if (pendingQuestion?.wid === witnessId) {
         line = { wid: witnessId, who: w.name, text: "證人正在思考…", tone: "waiting" };
       } else if (!line || line.wid !== witnessId || line.tone === "waiting") {
@@ -1279,28 +1297,28 @@
       const ready = GD.REQUIRED_CLUES.every((c) => S.clues.includes(c));
       if (!ready) {
         line = { who: "審判長", text: `還不能結案：先在「對質」揭穿 ${GD.REQUIRED_CLUES.length} 組矛盾（目前 ${S.clues.length}）。` };
-        center = `<div class="judge-mark">⚖</div>`;
+        center = `<button class="ghost-btn" data-tab="challenge">前往對質</button>`;
       } else {
-        const sus = Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="accuse ${verdictPick.suspect === id ? "on" : ""}" data-sus="${id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("");
-        const rs = Object.entries(GD.FINAL_REASONS).map(([id, t]) => `<button class="testimony ${verdictPick.reason === id ? "on" : ""}" data-r="${id}">${t}</button>`).join("");
-        center = `<div class="accuse-row">${sus}</div>`;
+        const sus = Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="accuse ${verdictPick.suspect === id ? "on" : ""}" data-sus="${id}" aria-pressed="${verdictPick.suspect === id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("");
+        const rs = Object.entries(GD.FINAL_REASONS).map(([id, t]) => `<button class="testimony ${verdictPick.reason === id ? "on" : ""}" data-r="${id}" aria-pressed="${verdictPick.reason === id}">${t}</button>`).join("");
+        center = `<section><h2>指認嫌疑人</h2><div class="accuse-row">${sus}</div></section>`;
         side = `<div class="court-side"><p class="side-title">支持指控的證據鏈</p>${rs}<button class="red-btn" id="verdict-go" ${verdictPick.suspect && verdictPick.reason ? "" : "disabled"}>請審判長裁決</button></div>`;
         line = { who: "審判長", text: "辯方，請指出把《海霧港灣》移出館外的人，並說明你的證據鏈。" };
       }
     }
-    const switcher = tab === "ask" ? `<div class="w-switch">${Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="w-chip ${id === witnessId ? "on" : ""}" data-w="${id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("")}</div>` : "";
+    const switcher = tab === "ask" ? `<div class="w-switch">${Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="w-chip ${id === witnessId ? "on" : ""}" data-w="${id}" aria-pressed="${id === witnessId}"><span>${x.name}</span></button>`).join("")}</div>` : "";
     openOverlay(`
-      <div class="court2${tab === "challenge" ? " court-challenge" : ""}" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')">
+      <div class="court2 court-${tab}" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')">
         <div class="court-top">${tabs}<button class="ghost-btn" data-close>回到現場</button></div>
         ${switcher}
         <div class="court-center">${center}</div>
-        ${side}
         ${tab === "challenge" ? "" : `<div class="vn-dialog ${line.tone || ""}"><span class="vn-plate">${line.who}</span><p ${line.tone === "waiting" ? 'role="status"' : ""}>${escapeHtml(line.text)}</p></div>`}
+        ${side}
       </div>`, "full");
     courtLine = line.tone === "waiting" ? null : line;
     bindCourt(tab, witnessId);
     if (tab === "challenge" && previousScroll != null) {
-      $("overlay-box").querySelector(".challenge-board").scrollTop = newClue ? 0 : previousScroll;
+      $("overlay-box").querySelector(".court-challenge").scrollTop = newClue ? 0 : previousScroll;
     }
   }
   function challengeBoard(line, newClue) {
@@ -1387,16 +1405,14 @@
       const e = evidenceById[b.dataset.info];
       const board = box.querySelector(".challenge-board");
       const previewIndex = Array.from(board.querySelectorAll("[data-info]")).indexOf(b);
-      const scroll = board.scrollTop;
-      openOverlay(`<div class="evidence-card"><p class="kicker">卷宗・${e.id}</p><h2 class="red-title">${e.title}</h2><img src="${asset(e.image)}" alt=""/><p class="time">${e.time_hint}</p><p>${e.detail}</p><button class="ghost-btn close-ov" id="ev-back">回到對質</button></div>`);
-      const back = $("ev-back");
-      back.focus();
-      back.addEventListener("click", () => {
+      const scroll = box.querySelector(".court-challenge").scrollTop;
+      showEvidence(e.id, true, () => {
         court("challenge");
         const board = box.querySelector(".challenge-board");
-        board.scrollTop = scroll;
+        box.querySelector(".court-challenge").scrollTop = scroll;
         board.querySelectorAll("[data-info]")[previewIndex]?.focus({ preventScroll: true });
-      });
+      }, "回到對質");
+      $("evidence-back").focus();
     }));
     box.querySelectorAll("[data-sus]").forEach((b) => b.addEventListener("click", () => { verdictPick.suspect = b.dataset.sus; court("verdict"); }));
     box.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => { verdictPick.reason = b.dataset.r; court("verdict"); }));

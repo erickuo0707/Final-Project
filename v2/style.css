@@ -748,3 +748,89 @@ body.fx-on #dust { display: none; }
   .box-contents-body { grid-template-columns: minmax(0, 1fr) minmax(110px, 31%); align-items: center; }
   .box-contents-body img { max-height: 63vh; max-height: 63dvh; }
 }
+
+/* Case documents share one reading surface. */
+.overlay-box { overflow-x: hidden; max-height: 92dvh; }
+.overlay-box.full { max-height: none; }
+.overlay-box.reading-overlay {
+  width: min(96vw, 900px); padding: clamp(12px, 3vw, 26px);
+  border: 1px solid #42352a; border-radius: 6px; background: #191511;
+  box-shadow: 0 12px 40px #0007;
+}
+.patrol-header h2 small { color: var(--ink-dim); font: 14px system-ui, sans-serif; }
+.evidence-reading {
+  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: start; gap: clamp(12px, 3vw, 24px);
+  font: 16px/1.65 system-ui, "Noto Sans TC", sans-serif;
+}
+.evidence-reading img { display: block; width: 100%; height: auto; max-height: 62dvh; object-fit: contain; background: #100e0c; border: 0; }
+.evidence-reading p { margin: 0 0 9px; }
+.evidence-reading .time, .evidence-state { color: #cbb7a3; font-size: 14px; }
+.file { font-family: system-ui, "Noto Sans TC", sans-serif; }
+.file-views { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid #493c31; }
+.file-views button, .file-list button {
+  color: var(--ink); font: inherit; min-height: 44px; border: 0; background: transparent;
+}
+.file-views button { padding: 6px 12px; border-bottom: 2px solid transparent; }
+.file-views button[aria-pressed="true"] { border-bottom-color: #c87b70; }
+.file-views #compare-evidence { margin-left: auto; }
+.file-list, .file-timeline { padding: 0; margin: 6px 0 0; list-style: none; }
+.file-list li + li, .file-timeline li + li { border-top: 1px solid #39302a; }
+.file-list button { width: 100%; display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; align-items: center; text-align: left; padding: 9px 6px; }
+.file-list button:hover, .file-views button:hover { background: #282019; }
+.file-list small, .file-timeline small { display: block; color: #cbb7a3; font-size: 14px; margin-top: 3px; }
+.file-timeline li { display: grid; grid-template-columns: minmax(70px,auto) 1fr; gap: 12px; align-items: baseline; padding: 10px 4px; }
+.file-timeline li > b { color: #e5c0a8; font-size: 14px; }
+@media (max-width: 620px) and (min-height: 465px) {
+  .evidence-reading { grid-template-columns: 1fr; gap: 12px; }
+  .evidence-reading img { max-height: 34dvh; }
+}
+@media (max-height: 460px) {
+  .evidence-reading img { max-height: 58dvh; }
+  .evidence-reading { font-size: 15px; line-height: 1.45; }
+}
+
+/* The courtroom scrolls as one page, with its navigation kept at the top. */
+.court2 { overflow: auto; height: 100dvh; }
+.court2::before { position: fixed; pointer-events: none; background: #100b08d9; }
+.court2 > * { position: relative; left: auto; right: auto; top: auto; bottom: auto; }
+.court2 .court-top {
+  position: sticky; top: 0; z-index: 4; padding: 8px clamp(6px, 3vw, 26px);
+  border-bottom: 1px solid #43362c; background: #181410; gap: 4px;
+}
+.court2 .court-tab, .court2 .court-top .ghost-btn {
+  padding: 6px clamp(5px, 2vw, 16px); min-height: 40px; border: 0; border-bottom: 2px solid transparent;
+  color: #ddd0bf; background: none; font: 14px system-ui, sans-serif; white-space: nowrap;
+}
+.court2 .court-tab.on { color: #fff1e0; border-bottom-color: #c87b70; }
+.court2 .court-tab:hover, .court2 .court-top .ghost-btn:hover { background: #29211b; }
+.court2 .court-center { inset: auto; display: block; pointer-events: auto; overflow: visible; }
+.court2 .challenge-board { height: auto; overflow: visible; }
+.court-ask .w-switch, .court-ask .court-center, .court2 .court-side, .court2 .vn-dialog,
+.court-verdict .court-center { width: min(94%, 760px); margin: 12px auto; }
+.court-ask .w-switch { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.w-switch .w-chip { width: auto; display: block; padding: 8px 12px; min-height: 40px; font: 14px system-ui, sans-serif; border-color: #544338; box-shadow: none; border-radius: 4px; }
+.w-switch .w-chip.on { border-color: #c87b70; background: #37251f; }
+.court-ask .stand { text-align: center; animation: none; }
+.court-ask .stand img { margin: auto; height: clamp(110px, 31dvh, 310px); filter: none; }
+.court-ask .stand-name { display: none; }
+body .court2 .vn-dialog, body.has-band-art .court2 .vn-dialog {
+  min-height: 0; padding: 12px 16px; transform: none; color: #eee0cf; background: #221a15; border-left: 2px solid #a77a63;
+}
+.court2 .vn-dialog p { font: 16px/1.65 system-ui, "Noto Sans TC", sans-serif; overflow-wrap: anywhere; }
+.court2 .vn-plate { position: static; display: block; padding: 0; color: #dbad91; font: 14px system-ui, sans-serif; background: none; box-shadow: none; margin-bottom: 6px; }
+.court2 .court-side { max-height: none; overflow: visible; border: 0; background: #191512; padding: 12px; }
+.court2 .ask-form { margin: 0; }
+.court2 .ask-form input { font-size: 16px; }
+.quick-questions summary { padding: 9px 4px; cursor: pointer; }
+.quick-questions .quick { display: block; width: 100%; margin: 4px 0; min-height: 40px; font-size: 14px; border-color: #544338; background: transparent; }
+.court2 .log-btn { align-self: flex-start; min-height: 40px; margin: 0; }
+.log .vn-log { max-height: none; overflow: visible; overflow-wrap: anywhere; }
+.court-verdict .court-center h2 { margin: 0 0 12px; font: 600 17px system-ui, sans-serif; }
+.court-verdict .accuse-row { justify-content: start; gap: 6px; }
+.court-verdict .accuse { padding: 7px; letter-spacing: 0; font: 14px system-ui, sans-serif; box-shadow: none; border-radius: 4px; border-color: #554236; }
+.court-verdict .accuse img { height: min(20vh, 145px); max-width: 24vw; }
+.court-verdict .accuse.on, .court-verdict .testimony.on { outline: 1px solid #c87b70; box-shadow: none; border-color: #c87b70; }
+.court-verdict .testimony { transform: none; box-shadow: none; color: var(--ink); background: #251d17; border: 1px solid #544338; font: 15px/1.6 system-ui, sans-serif; }
+.court-verdict .testimony.on { background: #39251e; }
+@media (max-width: 375px) { .court2 .court-tab, .court2 .court-top .ghost-btn { font-size: 13px; } }
