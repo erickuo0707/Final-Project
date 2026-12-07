@@ -429,7 +429,9 @@
     if (hasEv(id)) return;
     S.evidence.push(id); sfx.evidence();
     showEvidence(id, false);
-    if (S.evidence.length === GD.EVIDENCE.length) setTimeout(() => narrate("五項證物都收進卷宗了。點左上角「開庭」，為王冠宇辯護。", 6000), 400);
+    // 證物齊了但還沒打開木匣：引導去辦公室（開庭提示由 render 在條件都滿足時才說）
+    if (S.evidence.length === GD.EVIDENCE.length && !flag("boxOpen"))
+      setTimeout(() => narrate("五項證物都收進卷宗了。但林書妍為什麼要這麼做？去她的辦公室找找動機，再開庭。", 6000), 400);
   }
   function showEvidence(id, again) {
     const e = evidenceById[id];
