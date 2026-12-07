@@ -286,7 +286,7 @@ void main() {
     document.visibilityState === "hidden" ||
     (overlay && !overlay.classList.contains("hidden"));
   function scheduleFrame() {
-    if (!frameId && !shouldPause()) frameId = requestAnimationFrame(frame);
+    if (!frameId && shared && !shouldPause()) frameId = requestAnimationFrame(frame);
   }
   const resumeFrame = () => scheduleFrame();
   document.addEventListener("visibilitychange", resumeFrame);
