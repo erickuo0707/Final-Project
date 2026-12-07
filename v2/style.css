@@ -122,14 +122,6 @@ body.has-band-art .narration.deny p { color: #7d1416; }
 @keyframes shake-x { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 
 /* 卷宗與地圖 */
-.file-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.file-cell { display: flex; flex-direction: column; gap: 6px; padding: 6px; color: var(--ink); background: #140c0a; border: 1px solid #5a2a24; font-size: 13px; text-align: left; }
-.file-cell img { width: 100%; height: 90px; object-fit: cover; }
-.file-cell.locked { min-height: 120px; justify-content: center; align-items: center; color: #6a5a4a; border-style: dashed; }
-.timeline { list-style: none; padding: 0; line-height: 1.6; }
-.timeline li { padding: 6px 0 6px 14px; border-left: 2px solid var(--red); margin-bottom: 4px; }
-.timeline li.locked { border-left-color: #3a2a24; color: #6a5a4a; }
-
 /* 序章：底部舊紙條，台詞延遲浮現，最後一格推鏡並漸暗 */
 .prologue { position: relative; width: 100%; height: 100%; background: center / cover no-repeat; animation: pro-in .6s ease-out; }
 .prologue.push { animation: pro-in .6s ease-out, push-in 9s ease-out forwards; }
@@ -224,11 +216,6 @@ body.has-band-art .ending-page .pro-band { padding: 50px 104px 46px; }
 .title-note { color: #7a6a5a; font-size: 13px; }
 
 /* 驚嚇閃光 */
-.flash { position: fixed; inset: 0; pointer-events: none; z-index: 40; background: radial-gradient(circle, rgba(255, 255, 255, .0), rgba(120, 0, 10, .0)); }
-.flash.go { animation: flash .6s ease-out; }
-@keyframes flash { 0% { background: rgba(255, 240, 240, .85); } 30% { background: rgba(140, 0, 10, .55); } 100% { background: transparent; } }
-body.shake .game { animation: shake-x .5s; }
-
 /* 手機 */
 @media (max-width: 700px) {
   .stage { width: 100vw; margin-bottom: 76px; }
@@ -474,39 +461,12 @@ body.fx-on #dust { display: none; }
 /* 標題畫面：背景改由 fx.js 以 B 展廳 shader 繪製 */
 .title-screen .fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-/* 獲得證物：金色光芒與圖片浮出 */
-.evidence-card.fresh { position: relative; overflow: clip; } /* 光芒不撐出捲軸 */
-/* 捲軸配合深色介面 */
-.overlay-box, .dvr-log { scrollbar-color: #5a2a24 transparent; scrollbar-width: thin; }
-.evidence-card.fresh::before { content: ""; position: absolute; left: 50%; top: 45%; width: 160%; aspect-ratio: 1; transform: translate(-50%, -50%); z-index: -1; pointer-events: none;
-  background: repeating-conic-gradient(rgba(255, 210, 130, .22) 0 6deg, transparent 6deg 18deg); -webkit-mask-image: radial-gradient(circle, #000 10%, transparent 60%); mask-image: radial-gradient(circle, #000 10%, transparent 60%);
-  animation: rays 2.4s ease-out forwards; }
-@keyframes rays { from { opacity: 0; transform: translate(-50%, -50%) rotate(0) scale(.4); } 25% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -50%) rotate(40deg) scale(1.1); } }
-.evidence-card.fresh img { animation: ev-pop .6s cubic-bezier(.2, 1.4, .4, 1); }
-@keyframes ev-pop { from { transform: scale(.85); filter: brightness(2.2) sepia(1); opacity: 0; } }
 /* 3D 轉場播放中：暫停點擊 */
 /* 邊緣熱區的標籤往畫面內側對齊 */
 .hotspot.lbl-l::after { left: 0; transform: none; }
 .hotspot.lbl-r::after { left: auto; right: 0; transform: none; }
 
 /* 新證物入卷印章 */
-.evidence-visual { position: relative; width: 100%; margin: 0 auto; }
-.evidence-visual img { display: block; }
-.evidence-stamp {
-  position: absolute; top: 12px; right: clamp(10px, 2vw, 22px); z-index: 1;
-  padding: 7px 12px; border: 2px solid rgba(209, 74, 68, .9); border-radius: 2px;
-  color: #ffc3b2; background: rgba(44, 12, 13, .78);
-  font-size: clamp(12px, 1.6vw, 16px); font-weight: 700; letter-spacing: .16em;
-  text-shadow: 0 0 8px rgba(255, 90, 78, .65); box-shadow: 0 0 12px rgba(211, 63, 57, .28);
-  transform: rotate(5deg); opacity: 0; pointer-events: none;
-  animation: evidence-stamp-in .5s cubic-bezier(.2, 1.5, .4, 1) .24s forwards;
-}
-@keyframes evidence-stamp-in {
-  from { opacity: 0; transform: translate(14px, -9px) rotate(13deg) scale(1.35); }
-  72% { opacity: 1; transform: translate(-2px, 1px) rotate(3deg) scale(.96); }
-  to { opacity: 1; transform: rotate(5deg) scale(1); }
-}
-
 /* 物件調查 */
 .hotspot.look::before, .hotspot.item::before {
   content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
@@ -732,8 +692,8 @@ body.fx-on #dust { display: none; }
 /* 特寫圖依實際視窗高度縮放，開蓋時仍留在圖框中。 */
 .overlay-box.box-contents-overlay { overflow: hidden; padding: clamp(10px, 2.7vw, 24px); }
 .box-contents .patrol-header { margin-bottom: 10px; }
-.box-contents-body { display: grid; justify-items: center; gap: 10px; }
-.box-contents-body .box-reveal { width: max-content; max-width: 100%; }
+.box-contents-body { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; }
+.box-contents-body .box-reveal { width: 100%; min-width: 0; }
 .box-contents-body img {
   display: block; width: auto; height: auto; max-width: 100%;
   max-height: min(60vh, calc(92vh - 155px)); max-height: min(60dvh, calc(92dvh - 155px));
@@ -745,7 +705,7 @@ body.fx-on #dust { display: none; }
   .patrol-floors { gap: 3px; }
   .patrol-floors button { min-height: 32px; padding: 4px 6px; gap: 6px; }
   .patrol-detail { margin-top: 6px; padding: 5px 7px; font-size: 13px; }
-  .box-contents-body { grid-template-columns: minmax(0, 1fr) minmax(110px, 31%); align-items: center; }
+  .box-contents-body { align-items: center; }
   .box-contents-body img { max-height: 63vh; max-height: 63dvh; }
 }
 
@@ -834,3 +794,56 @@ body .court2 .vn-dialog, body.has-band-art .court2 .vn-dialog {
 .court-verdict .testimony { transform: none; box-shadow: none; color: var(--ink); background: #251d17; border: 1px solid #544338; font: 15px/1.6 system-ui, sans-serif; }
 .court-verdict .testimony.on { background: #39251e; }
 @media (max-width: 375px) { .court2 .court-tab, .court2 .court-top .ghost-btn { font-size: 13px; } }
+
+.slot.selected, body.has-slot-art .slot.selected {
+  outline: 2px solid #d68976; outline-offset: -2px; box-shadow: none; transform: none; filter: none;
+}
+.slot.can-combine { outline: 1px solid #e4c398; outline-offset: -3px; }
+.item-label { max-width: 94vw; white-space: normal; }
+.court-btn, .map-pin { animation: none; }
+.map-spot.here, .map-room.here { box-shadow: inset 0 0 0 2px #c87b70; }
+.map-art { width: fit-content; max-width: 100%; margin: auto; }
+.map-art img { width: auto; max-width: 100%; max-height: 65dvh; }
+.map-spot .map-name, .map-pin { font-size: clamp(11px, 2.5vw, 14px); }
+.dvr-log { max-height: none; overflow: visible; border: 0; font-size: 14px; }
+.dvr-log li { animation: none; }
+.dvr-log-title, .dvr-log li span { color: #a4bcaa; }
+.cctv-screen { box-shadow: none; }
+.cctv-noise { opacity: .16; }
+button.log-row.suspect { width: 100%; min-height: 44px; text-align: left; font: inherit; background: #2f1e19; border: 1px solid #80564d; }
+.log-row.suspect:focus-visible { outline: 2px solid #e6ba9b; }
+.puzzle.uv canvas, .puzzle.rubbing canvas { display: block; width: auto; max-width: 100%; height: auto; max-height: 60dvh; margin: auto; }
+.objection { animation-duration: .65s; }
+.objection-ring { display: none; }
+@media (max-width: 700px) {
+  .overlay-box { padding: 14px; }
+  .overlay-box.full { padding: 0; }
+  .puzzle .red-title { font-size: 20px; letter-spacing: .04em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dust i, .spot-icon, .glint, .rotate-tip, .prologue, .narration.show,
+  .kp-screen.err, .shake-x, .title-inner { animation: none !important; }
+  .prologue.fade-out, .pro-caption { transition: none; }
+}
+.no-fx :is(.dust i, .spot-icon, .glint, .rotate-tip, .prologue, .narration.show, .kp-screen.err, .shake-x, .title-inner) { animation: none; }
+
+.box-contents-body img { margin-inline: auto; }
+@media (max-height: 459px) and (min-width: 540px) {
+  .box-contents-body { grid-template-columns: minmax(0, 1fr) minmax(130px, 31%); }
+}
+@media (max-height: 459px) and (max-width: 539px) {
+  .patrol-layout { grid-template-columns: minmax(0, 1fr) minmax(110px, 39%); }
+  .box-contents-body img { max-height: calc(92dvh - 150px); }
+}
+
+/* Keep surveillance and its records side by side on a phone held sideways. */
+@media (orientation: landscape) and (max-height: 460px) {
+  .dvr-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 12px; }
+  .dvr-video { min-width: 0; }
+  .dvr-log li { margin-bottom: 4px; }
+  .dvr .close-ov { margin-top: 6px; }
+  .map-art img { max-height: 54dvh; }
+  .map .hint-line, .map .close-ov { margin: 6px auto; }
+}
+button { -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid #deb797; outline-offset: 2px; }

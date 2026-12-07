@@ -159,6 +159,12 @@ void main() {
   cv.style.display = "none";
   const gl = cv.getContext("webgl", { antialias: false, alpha: false });
   if (!gl) return;
+  let contextLost = false;
+  cv.addEventListener("webglcontextlost", () => {
+    contextLost = true;
+    cv.style.display = "none";
+    document.body.classList.remove("fx-on");
+  });
 
   function shader(type, src) {
     const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -185,6 +191,7 @@ void main() {
   SLOTS.forEach((n, i) => gl.uniform1i(U(n), i));
 
   function tex(src, repeat) {
+    bound = null;
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
@@ -281,9 +288,10 @@ void main() {
   const FORCE_GHOST = new URLSearchParams(location.search).has("ghost"); // 展示／除錯用：?ghost 讓人影常駐
   let enteredAt = null, lastScene = null;
   const overlay = document.getElementById("overlay");
-  let frameId = 0;
+  let frameId = 0, lastFrame = 0, bound = null;
+  const touchDisplay = matchMedia("(pointer: coarse)");
   const shouldPause = () =>
-    document.visibilityState === "hidden" ||
+    contextLost || document.visibilityState === "hidden" ||
     (overlay && !overlay.classList.contains("hidden"));
   function scheduleFrame() {
     if (!frameId && shared && !shouldPause()) frameId = requestAnimationFrame(frame);
@@ -299,6 +307,8 @@ void main() {
   function frame(ms) {
     frameId = 0;
     if (shouldPause()) return;
+    if (touchDisplay.matches && ms - lastFrame < 30) { scheduleFrame(); return; }
+    lastFrame = ms;
     // 標題畫面時，把 canvas 移進標題層，背景直接用 B 展廳（含玻璃人影）
     const ts = document.getElementById("title-screen");
     const titleUp = ts && !ts.classList.contains("hidden");
@@ -318,10 +328,13 @@ void main() {
       torch = 0; bolt = 0; nextBolt = 6;
     }
     const c = CONF[id];
-    const dpr = Math.min(devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(devicePixelRatio || 1, touchDisplay.matches ? 1.2 : 1.5);
     const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
-    st.t.concat(shared).forEach((tx, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tx); });
+    if (bound !== st) {
+      st.t.concat(shared).forEach((tx, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tx); });
+      bound = st;
+    }
     cur.x += (target.x + Math.sin(t * .31) * .25 - cur.x) * .06;
     cur.y += (target.y + Math.cos(t * .23) * .15 - cur.y) * .06;
     const ga = c.ghost ? (FORCE_GHOST ? 1 : ghostAt(t - enteredAt)) : 0;
