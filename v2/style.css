@@ -379,6 +379,8 @@ button.map-spot:hover { box-shadow: inset 0 0 0 2px rgba(214, 160, 90, .8); }
 /* Shader 特效層（fx.js）：啟用時以 canvas 取代場景圖 */
 .fx-canvas { pointer-events: none; }
 body.fx-on #scene-img { visibility: hidden; }
+/* Shader 已包含光束浮塵；停用重複的 DOM 灰塵，2D fallback 時仍保留 */
+body.fx-on #dust { display: none; }
 /* 視窗比例不是 16:9 時，黑邊改為模糊的場景延伸；舞台邊緣柔化接上 */
 .stage-bg { position: absolute; inset: -60px; background: center / cover no-repeat #000; filter: blur(28px) brightness(.38) saturate(.7); transition: background-image .4s; pointer-events: none; }
 .stage { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5%, #000 97.5%, transparent), linear-gradient(to bottom, transparent, #000 2%, #000 98%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent, #000 2.5%, #000 97.5%, transparent), linear-gradient(to bottom, transparent, #000 2%, #000 98%, transparent); mask-composite: intersect; background: transparent; }
