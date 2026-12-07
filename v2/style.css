@@ -748,3 +748,6 @@ body.fx-on #dust { display: none; }
   .box-contents-body { grid-template-columns: minmax(0, 1fr) minmax(110px, 31%); align-items: center; }
   .box-contents-body img { max-height: 63vh; max-height: 63dvh; }
 }
+/* 紫外線畫布不超過螢幕高度（手機橫放時右下角的署名才照得到） */
+.uv canvas { display: block; margin: 0 auto; width: min(100%, calc((100dvh - 200px) * 16 / 9)); }
+@media (max-height: 500px) { .puzzle.uv .red-title { font-size: 16px; margin: 2px 0 6px; } .puzzle.uv .kicker { margin: 0; } .uv canvas { width: min(100%, calc((100dvh - 150px) * 16 / 9)); } }
