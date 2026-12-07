@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>FX3D 動畫測試台｜霧港館的第六個人</title>
+  <style>
+    :root {
+      --bg: #070506;
+      --panel: rgba(18, 11, 10, 0.84);
+      --border: rgba(186, 46, 52, 0.55);
+      --gold: #d2ae66;
+      --ink: #f2e7d8;
+      --dim: #b29f8a;
+      --serif: "Noto Serif TC", "Source Han Serif TC", "PMingLiU", serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--serif);
+    }
+    #stage-bg {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      z-index: 1;
+      user-select: none;
+    }
+    .hud {
+      position: fixed;
+      left: 16px;
+      top: 16px;
+      z-index: 40;
+      width: min(360px, calc(100vw - 32px));
+      padding: 14px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(6px);
+      transition: opacity 0.25s;
+    }
+    .hud.playing { opacity: 0.35; pointer-events: none; }
+    .hud h1 {
+      margin: 0 0 4px;
+      font-size: 17px;
+      letter-spacing: 0.14em;
+      color: var(--gold);
+    }
+    .sub {
+      margin: 0 0 12px;
+      font-size: 12px;
+      color: var(--dim);
+      line-height: 1.5;
+    }
+    .group {
+      margin-bottom: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(210, 174, 102, 0.18);
+    }
+    .group-title {
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--gold);
+      margin-bottom: 6px;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button {
+      padding: 6px 10px;
+      font-family: inherit;
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      color: var(--ink);
+      background: linear-gradient(180deg, #2d1616, #180b0b);
+      border: 1px solid rgba(186, 46, 52, 0.65);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    button:hover {
+      background: linear-gradient(180deg, #5d181c, #310c0f);
+      border-color: #e45c62;
+    }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .status {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(210, 174, 102, 0.18);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #d8c8b2;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+    .toggle-btn {
+      position: fixed;
+      right: 16px;
+      top: 16px;
+      z-index: 41;
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 全螢幕 object-fit: cover 底圖，用來實測 walk/burn/reveal 結束時與靜態圖無縫銜接 -->
+  <img id="stage-bg" src="../../assets/scene_museum.jpg" alt="場景底圖" />
+
+  <button id="btn-toggle-hud" class="toggle-btn" type="button">隱藏面板</button>
+
+  <aside id="hud" class="hud">
+    <h1>FX3D｜Three.js 動畫測試台</h1>
+    <p class="sub">點下方按鈕觸發四支 Shader 動畫。底圖採全螢幕 object-fit: cover，可檢驗轉場末幀零跳動與結束後 WebGL 資源自動釋放。</p>
+
+    <div class="group">
+      <div class="group-title">1. FX3D.walk（2.5D 深度視差場景切換）</div>
+      <div class="btn-row">
+        <button type="button" data-walk="forward">往前 forward</button>
+        <button type="button" data-walk="left">向左 left</button>
+        <button type="button" data-walk="right">向右 right</button>
+        <button type="button" data-walk="up">上樓 up</button>
+        <button type="button" data-walk="down">下樓 down</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">2. FX3D.burn（宣紙火燒翻頁）</div>
+      <div class="btn-row">
+        <button type="button" id="btn-burn-prologue">序章翻頁（展廳 → 修復室）</button>
+        <button type="button" id="btn-burn-office">辦公室 → 裝卸區</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">3. FX3D.objection（透明背景法庭異議）</div>
+      <div class="btn-row">
+        <button type="button" id="btn-obj-default">異議！</button>
+        <button type="button" id="btn-obj-custom">證詞矛盾！</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">4. FX3D.reveal（結局墨暈揭幕＋金塵）</div>
+      <div class="btn-row">
+        <button type="button" id="btn-rev-dawn">結局：天亮之後</button>
+        <button type="button" id="btn-rev-studio">結局：第六個人</button>
+      </div>
+    </div>
+
+    <div id="status" class="status">初始化中…</div>
+  </aside>
+
+  <script type="module">
+    import FX3D from "./fx3d.js";
+
+    const ASSET = "../../assets/";
+    const SCENES = {
+      museum:         { img: ASSET + "scene_museum.jpg",         depth: ASSET + "v2/fx/scene_museum_depth.png" },
+      security:       { img: ASSET + "scene_security.jpg",       depth: ASSET + "v2/fx/scene_security_depth.png" },
+      basement:       { img: ASSET + "scene_basement.jpg",       depth: ASSET + "v2/fx/scene_basement_depth.png" },
+      loading_dock:   { img: ASSET + "scene_loading_dock.jpg",   depth: ASSET + "v2/fx/scene_loading_dock_depth.png" },
+      restoration:    { img: ASSET + "scene_restoration.jpg",    depth: ASSET + "v2/fx/scene_restoration_depth.png" },
+      curator_office: { img: ASSET + "scene_curator_office.jpg", depth: ASSET + "v2/fx/scene_curator_office_depth.png" },
+    };
+
+    const WALK_TARGETS = {
+      forward: ["museum", "security"],
+      left:    ["security", "loading_dock"],
+      right:   ["museum", "curator_office"],
+      up:      ["basement", "security"],
+      down:    ["security", "restoration"],
+    };
+
+    const bgEl = document.getElementById("stage-bg");
+    const hudEl = document.getElementById("hud");
+    const statusEl = document.getElementById("status");
+    const toggleBtn = document.getElementById("btn-toggle-hud");
+
+    let currentKey = "museum";
+    let busy = false;
+
+    function logStatus(msg) {
+      const canvases = document.querySelectorAll("canvas.fx3d-canvas").length;
+      statusEl.textContent =
+        `FX3D v${FX3D.version} | supported=${FX3D.isSupported()} | activeCanvas=${canvases}\n${msg}`;
+    }
+
+    logStatus("待命（window.FX3D 已掛載）");
+
+    toggleBtn.addEventListener("click", () => {
+      const hidden = hudEl.style.display === "none";
+      hudEl.style.display = hidden ? "" : "none";
+      toggleBtn.textContent = hidden ? "隱藏面板" : "顯示面板";
+    });
+
+    async function runAction(label, fn) {
+      if (busy) return;
+      busy = true;
+      hudEl.classList.add("playing");
+      const t0 = performance.now();
+      logStatus(`播放中：${label}…`);
+      try {
+        await fn();
+        const ms = Math.round(performance.now() - t0);
+        logStatus(`完成：${label}（${ms} ms）`);
+      } finally {
+        busy = false;
+        hudEl.classList.remove("playing");
+      }
+    }
+
+    document.querySelectorAll("[data-walk]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const dir = btn.dataset.walk;
+        const [defFrom, defTo] = WALK_TARGETS[dir];
+        const fromKey = currentKey;
+        const toKey = fromKey === defTo ? defFrom : defTo;
+        const fromS = SCENES[fromKey];
+        const toS = SCENES[toKey];
+
+        runAction(`walk(${dir}: ${fromKey} -> ${toKey})`, async () => {
+          bgEl.src = fromS.img;
+          await FX3D.walk({
+            from: fromS.img,
+            to: toS.img,
+            fromDepth: fromS.depth,
+            toDepth: toS.depth,
+            dir,
+            duration: 900,
+          });
+          bgEl.src = toS.img;
+          currentKey = toKey;
+        });
+      });
+    });
+
+    document.getElementById("btn-burn-prologue").addEventListener("click", () => {
+      const fromImg = bgEl.getAttribute("src") || SCENES.museum.img;
+      const toImg = fromImg.includes("restoration") ? SCENES.museum.img : SCENES.restoration.img;
+      runAction("burn(1200ms)", async () => {
+        await FX3D.burn({ from: fromImg, to: toImg, duration: 1200 });
+        bgEl.src = toImg;
+        currentKey = toImg.includes("restoration") ? "restoration" : "museum";
+      });
+    });
+
+    document.getElementById("btn-burn-office").addEventListener("click", () => {
+      const fromImg = SCENES.curator_office.img;
+      const toImg = SCENES.loading_dock.img;
+      runAction("burn(office -> dock)", async () => {
+        bgEl.src = fromImg;
+        await FX3D.burn({ from: fromImg, to: toImg, duration: 1200 });
+        bgEl.src = toImg;
+        currentKey = "loading_dock";
+      });
+    });
+
+    document.getElementById("btn-obj-default").addEventListener("click", () => {
+      bgEl.src = ASSET + "scene_courtroom.jpg";
+      runAction('objection("異議！")', () => FX3D.objection({ text: "異議！", duration: 1100 }));
+    });
+
+    document.getElementById("btn-obj-custom").addEventListener("click", () => {
+      bgEl.src = ASSET + "scene_courtroom.jpg";
+      runAction('objection("證詞矛盾！")', () => FX3D.objection({ text: "證詞矛盾！", duration: 1100 }));
+    });
+
+    document.getElementById("btn-rev-dawn").addEventListener("click", () => {
+      const target = ASSET + "v2/ending_dawn.png";
+      runAction("reveal(ending_dawn.png)", async () => {
+        await FX3D.reveal({ src: target, duration: 1600 });
+        bgEl.src = target;
+      });
+    });
+
+    document.getElementById("btn-rev-studio").addEventListener("click", () => {
+      const target = ASSET + "v2/ending_studio.png";
+      runAction("reveal(ending_studio.png)", async () => {
+        await FX3D.reveal({ src: target, duration: 1600 });
+        bgEl.src = target;
+      });
+    });
+  </script>
+</body>
+</html>
