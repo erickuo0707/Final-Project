@@ -230,7 +230,7 @@
     closeup("closeup_dock_door", has("dockcard") ? "門旁有感應器。（選取門禁卡再點門）" : "厚重的鐵門，旁邊是刷卡感應器。", true);
   }
   function actLogbook() {
-    if (!hasEv("E3")) { addEvidence("E3"); setFlag("knowCode"); narrate("勤務簿上的「18:42」被圈了好幾次。1F 中控台那台主機，要的不就是四位數時間碼？"); return; }
+    if (!hasEv("E3")) { addEvidence("E3"); setFlag("knowCode"); narrate("勤務簿邊角的速寫旁，有一個時間被圈了好幾次。"); return; }
     showEvidence("E3", true);
   }
   function actRestorationDoor() {
@@ -427,14 +427,20 @@
   // ---------------- 機關 1：門禁主機密碼鎖 ----------------
   function openKeypad() {
     let code = "";
-    const hint = flag("knowCode") ? "勤務簿寫著：「<b>18:42</b>，燈光轉暗，第六個人又出現了。」——時間碼不含冒號。" : "主機旁貼著保全的便條：「密碼＝那個怪談出現的時間，別再忘了。」<br>那個時間，清潔員好像寫在 B1 的勤務簿裡。";
+    // 提示分段：平常只有便條；錯 3 次指出線索在哪；拿到勤務簿後錯 6 次才講明
+    const hint = () => {
+      const wrong = S.kpWrong || 0, note = "主機旁貼著保全的便條：「密碼＝那個怪談出現的時間，別再忘了。」";
+      if (wrong >= 6 && flag("knowCode")) return `${note}<br>勤務簿寫著怪談出現在 <b>18:42</b>——時間碼不含冒號。`;
+      if (wrong >= 3) return `${note}<br>${flag("knowCode") ? "翻翻卷宗裡的勤務簿，速寫旁邊記著那個時間。" : "怪談出現的時間……清潔員好像在 B1 的勤務簿裡記過。"}`;
+      return note;
+    };
     openOverlay(`
       <div class="puzzle keypad">
         <p class="kicker">門禁監控主機・已上鎖</p>
         <h2 class="red-title">輸入四位數時間碼</h2>
         <div class="kp-screen" id="kp-screen">_ _ _ _</div>
         <div class="kp-grid">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "清除", 0, "確認"].map((k) => `<button class="kp-key" data-k="${k}">${k}</button>`).join("")}</div>
-        <p class="hint-line">${hint}</p>
+        <p class="hint-line" id="kp-hint">${hint()}</p>
         ${closeBtn()}
       </div>`, "small");
     const screen = $("kp-screen");
@@ -450,7 +456,8 @@
           setTimeout(playCCTV, 700);
           return;
         }
-        sfx.deny(); screen.textContent = "密碼錯誤"; screen.classList.add("err"); code = ""; return;
+        sfx.deny(); screen.textContent = "密碼錯誤"; screen.classList.add("err"); code = "";
+        S.kpWrong = (S.kpWrong || 0) + 1; save(); $("kp-hint").innerHTML = hint(); return;
       } else if (code.length < 4) code += k;
       show();
     }));
