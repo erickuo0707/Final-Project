@@ -443,3 +443,21 @@ body.fx-on #dust { display: none; }
 /* 邊緣熱區的標籤往畫面內側對齊 */
 .hotspot.lbl-l::after { left: 0; transform: none; }
 .hotspot.lbl-r::after { left: auto; right: 0; transform: none; }
+
+/* 新證物入卷印章 */
+.evidence-visual { position: relative; width: 100%; margin: 0 auto; }
+.evidence-visual img { display: block; }
+.evidence-stamp {
+  position: absolute; top: 12px; right: clamp(10px, 2vw, 22px); z-index: 1;
+  padding: 7px 12px; border: 2px solid rgba(209, 74, 68, .9); border-radius: 2px;
+  color: #ffc3b2; background: rgba(44, 12, 13, .78);
+  font-size: clamp(12px, 1.6vw, 16px); font-weight: 700; letter-spacing: .16em;
+  text-shadow: 0 0 8px rgba(255, 90, 78, .65); box-shadow: 0 0 12px rgba(211, 63, 57, .28);
+  transform: rotate(5deg); opacity: 0; pointer-events: none;
+  animation: evidence-stamp-in .5s cubic-bezier(.2, 1.5, .4, 1) .24s forwards;
+}
+@keyframes evidence-stamp-in {
+  from { opacity: 0; transform: translate(14px, -9px) rotate(13deg) scale(1.35); }
+  72% { opacity: 1; transform: translate(-2px, 1px) rotate(3deg) scale(.96); }
+  to { opacity: 1; transform: rotate(5deg) scale(1); }
+}
