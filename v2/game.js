@@ -612,17 +612,32 @@
     const cv = $("uv"); const ctx = cv.getContext("2d"); const W = cv.width, H = cv.height;
     const img = new Image(); img.src = asset(SCENES.gallery.image);
     const uvl = new Image(); uvl.src = asset("assets/v2/fx/story/uv_reveal_layer.png"); // 與場景圖逐像素對齊的螢光層
+    // 生圖的署名是假字，載入後擦掉那一塊（x 770–850, y 420–456），改由程式寫上「林月琴」
+    let uvClean = null;
+    uvl.onload = () => {
+      const o = document.createElement("canvas"); o.width = uvl.naturalWidth; o.height = uvl.naturalHeight;
+      const x = o.getContext("2d"); x.drawImage(uvl, 0, 0);
+      x.globalCompositeOperation = "destination-out"; x.filter = "blur(4px)"; x.fillRect(772, 420, 80, 38);
+      uvClean = o;
+    };
     // 只畫出畫框部分：來源圖中畫面約位於 37%–63% × 30%–60%
     const src = { x: 0.37, y: 0.3, w: 0.26, h: 0.3 };
     const targets = [
       { id: "figure", x: 0.64, y: 0.55, r: 0.1, found: false, t: 0 },
-      { id: "sign", x: 0.83, y: 0.88, r: 0.08, found: false, t: 0 },
+      { id: "sign", x: 0.82, y: 0.89, r: 0.08, found: false, t: 0 },
     ];
     let mx = -999, my = -999, last = performance.now(), finished = false;
     function hidden(c, alpha = 1) {
-      if (uvl.complete && uvl.naturalWidth) {
+      if (uvClean) {
         c.save(); c.globalAlpha = alpha; c.globalCompositeOperation = "screen";
-        c.drawImage(uvl, uvl.naturalWidth * src.x, uvl.naturalHeight * src.y, uvl.naturalWidth * src.w, uvl.naturalHeight * src.h, 0, 0, W, H);
+        c.drawImage(uvClean, uvClean.width * src.x, uvClean.height * src.y, uvClean.width * src.w, uvClean.height * src.h, 0, 0, W, H);
+        c.restore();
+        // 署名：楷書、螢光、微微暈開，像壓在清漆底下
+        c.save(); c.globalAlpha = alpha * 0.9; c.globalCompositeOperation = "screen";
+        c.font = `${Math.round(H * 0.075)}px "Kaiti TC", "BiauKai", "DFKai-SB", KaiTi, STKaiti, "Noto Serif TC", serif`;
+        c.textAlign = "center"; c.textBaseline = "middle";
+        c.shadowColor = "rgba(150, 220, 255, 0.9)"; c.shadowBlur = 10; c.filter = "blur(0.6px)";
+        c.fillStyle = "rgba(205, 225, 255, 0.85)"; c.fillText("林月琴", W * 0.82, H * 0.9);
         c.restore(); return;
       }
       if (art.closeup_ghost) {
