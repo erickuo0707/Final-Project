@@ -196,13 +196,31 @@ void main() {
   blank.getContext("2d").fillRect(0, 0, 1, 1);
   const load = (src) => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
 
-  // 場景素材第一次進入時才載入；失敗就記為 null，之後都用 2D
-  const cache = {};
+  // 延遲載入場景貼圖，僅保留目前與最近使用的 2 個場景，避免走遍場景後占用過多 GPU 記憶體。
+  const cache = Object.create(null);
+  const sceneLru = [];
+  const MAX_CACHED_SCENES = 3;
+  function touchScene(id) {
+    const i = sceneLru.indexOf(id);
+    if (i >= 0) sceneLru.splice(i, 1);
+    sceneLru.push(id);
+  }
+  function trimSceneCache() {
+    while (sceneLru.length > MAX_CACHED_SCENES) {
+      const oldId = sceneLru.shift();
+      const old = cache[oldId];
+      if (old?.t) old.t.forEach((texture) => gl.deleteTexture(texture));
+      delete cache[oldId];
+    }
+  }
   function sceneTex(id) {
-    if (id in cache) return cache[id];
+    if (id in cache) {
+      if (cache[id]?.t) touchScene(id);
+      return cache[id];
+    }
     const c = CONF[id], img0 = window.__v2?.SCENES?.[id]?.image;
-    cache[id] = undefined;
     if (!c || !img0) return (cache[id] = null);
+    cache[id] = undefined; // undefined 表示這個場景的貼圖仍在載入中
     Promise.all([
       load("../" + img0), load(`${BASE}scene_${c.key}_depth.png`),
       c.screen !== undefined || c.scan || c.sheen ? load(BASE + (c.screen || `scene_${c.key}_screen_mask.png`)).catch(() => blank) : blank,
@@ -211,8 +229,11 @@ void main() {
         const a = document.createElement("canvas"); a.width = 656; a.height = 700;
         const x = a.getContext("2d"); x.drawImage(g, 0, 0, 400, 700); x.drawImage(hd, 400, 0, 256, 256); return a;
       }) : blank,
-    ]).then((ims) => { cache[id] = { ia: ims[0].width / ims[0].height, t: ims.map((im) => tex(im)) }; })
-      .catch(() => { cache[id] = null; });
+    ]).then((ims) => {
+      cache[id] = { ia: ims[0].width / ims[0].height, t: ims.map((im) => tex(im)) };
+      touchScene(id);
+      trimSceneCache();
+    }).catch(() => { cache[id] = null; });
     return undefined;
   }
   // 共用貼圖（5–7 號）：R=墨暈、G=底片顆粒、B=雲霧 合成一張 512×512；刮痕；鏡頭髒污
@@ -227,7 +248,7 @@ void main() {
     px.putImageData(out, 0, 0);
     shared = [tex(pack, true), tex(scratch, true), tex(dirt)];
     img.after(cv);
-    requestAnimationFrame(frame);
+    scheduleFrame();
   }).catch((e) => console.warn("[fx] 共用貼圖載入失敗，維持 2D", e));
   let shared = null;
 
@@ -259,8 +280,25 @@ void main() {
   };
   const FORCE_GHOST = new URLSearchParams(location.search).has("ghost"); // 展示／除錯用：?ghost 讓人影常駐
   let enteredAt = null, lastScene = null;
+  const overlay = document.getElementById("overlay");
+  let frameId = 0;
+  const shouldPause = () =>
+    document.visibilityState === "hidden" ||
+    (overlay && !overlay.classList.contains("hidden"));
+  function scheduleFrame() {
+    if (!frameId && !shouldPause()) frameId = requestAnimationFrame(frame);
+  }
+  const resumeFrame = () => scheduleFrame();
+  document.addEventListener("visibilitychange", resumeFrame);
+  if (overlay) {
+    new MutationObserver(resumeFrame).observe(overlay, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }
   function frame(ms) {
-    requestAnimationFrame(frame);
+    frameId = 0;
+    if (shouldPause()) return;
     // 標題畫面時，把 canvas 移進標題層，背景直接用 B 展廳（含玻璃人影）
     const ts = document.getElementById("title-screen");
     const titleUp = ts && !ts.classList.contains("hidden");
@@ -271,7 +309,7 @@ void main() {
     const on = !!st;
     document.body.classList.toggle("fx-on", on && !titleUp);
     cv.style.display = on ? "block" : "none";
-    if (!on) { enteredAt = null; return; }
+    if (!on) { enteredAt = null; scheduleFrame(); return; }
     const t = ms / 1000;
     const key = (titleUp ? "title:" : "") + id;
     if (key !== lastScene || enteredAt === null) {
@@ -313,6 +351,7 @@ void main() {
     gl.uniform1f(u.uEnter, t - enteredAt);
     gl.uniform1f(u.uHand, c.ghost ? (FORCE_GHOST ? 1 : handAt(t - enteredAt)) : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    scheduleFrame();
   }
 })();
 
