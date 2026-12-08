@@ -1632,8 +1632,8 @@
 
   // ---------------- 結局（分頁敘事） ----------------
   function ending(i) {
-    const pages = S.ending.ok ? goodEnding() : [{ image: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "判決", title: "有罪",
-      text: "你的指控說服不了審判長。王冠宇被判有罪……玻璃裡的那個人，仍被鎖在畫框裡。", last: "retry" }];
+    const pages = S.ending.ok ? goodEnding() : [{ image: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "結案", title: "辯護失敗",
+      text: "你提出的證據鏈說服不了審判長，王冠宇的嫌疑仍未洗清……玻璃裡的那個人，仍被鎖在畫框裡。", last: "retry" }];
     const p = pages[i];
     if (S.ending.ok && p.reconstruction) return showReconstruction(p, i, pages.length);
     const img = p.art ? (art[p.art] ? art[p.art].src : asset(p.fallback)) : asset(p.image);
@@ -1694,8 +1694,8 @@
   function goodEnding() {
     const box = GD.ENV_OBJECTS.find((o) => o.id === "OBJ_BRASS_BOX");
     return [
-      { image: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "判決", title: "無罪",
-        text: "審判長宣判：被告王冠宇無罪。\n移走《海霧港灣》的人，是策展人林書妍。" },
+      { image: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "結案", title: "辯護成功",
+        text: `你成功找出證詞裡的 ${GD.REQUIRED_CLUES.length} 組矛盾，並用 ${GD.EVIDENCE.length} 項證物拼出完整的證據鏈。\n審判長採納辯方的推理：真正移走《海霧港灣》的人，是策展人林書妍。` },
       { kicker: "真相重建", title: "那一晚的十五分鐘", reconstruction: [
         { time: "18:41", scene: "security", text: "林書妍用策展人專用的管理帳號，把 B 展廳的感應器切成旁路。" },
         { time: "18:42", scene: "gallery", text: "林書妍刷卡進入展廳。夜間側光照亮原作清漆下的隱藏人像，玻璃裡多出的就是這道人影。她把原作換成 R-07 仿作。" },
