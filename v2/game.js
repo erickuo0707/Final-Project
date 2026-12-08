@@ -113,6 +113,78 @@
     } else volume.connect(actx.destination);
     noise.start(now);
   }
+  // ---------------- 背景音樂（即時合成，小音量） ----------------
+  // 低音持續音＋微弱風聲＋零星的小調音樂盒音符，經過殘響；按「音效」可一起關掉
+  const bgm = (() => {
+    const VOL = 0.03; // 主音量（很小聲，約 -34 dB）
+    let master = null, wet = null, noteTimer = null, on = false;
+    function impulse(sec) { // 合成殘響：衰減雜訊
+      const len = Math.floor(actx.sampleRate * sec), buf = actx.createBuffer(2, len, actx.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+      return buf;
+    }
+    function build() {
+      master = actx.createGain(); master.gain.value = 0; master.connect(actx.destination);
+      const verb = actx.createConvolver(); verb.buffer = impulse(4);
+      wet = actx.createGain(); wet.gain.value = 0.9; wet.connect(verb); verb.connect(master);
+      // 低音：A1 與 E2 微微走音，低通濾波，濾波頻率緩慢起伏
+      const lp = actx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 260; lp.Q.value = 3;
+      const droneGain = actx.createGain(); droneGain.gain.value = 0.55;
+      [[55, -6, "sawtooth"], [55, 5, "sawtooth"], [82.4, -3, "triangle"], [41.2, 0, "sine"]].forEach(([f, det, type]) => {
+        const o = actx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(lp); o.start();
+      });
+      const lfo = actx.createOscillator(), lfoAmt = actx.createGain();
+      lfo.frequency.value = 0.05; lfoAmt.gain.value = 120; lfo.connect(lfoAmt); lfoAmt.connect(lp.frequency); lfo.start();
+      lp.connect(droneGain); droneGain.connect(master); droneGain.connect(wet);
+      // 風聲：帶通雜訊，音量隨慢速 LFO 起伏
+      const nb = actx.createBuffer(1, actx.sampleRate * 4, actx.sampleRate), nd = nb.getChannelData(0);
+      for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+      const noise = actx.createBufferSource(); noise.buffer = nb; noise.loop = true;
+      const bp = actx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 480; bp.Q.value = 0.8;
+      const windGain = actx.createGain(); windGain.gain.value = 0.12;
+      const wl = actx.createOscillator(), wla = actx.createGain(); wl.frequency.value = 0.08; wla.gain.value = 0.09;
+      wl.connect(wla); wla.connect(windGain.gain); wl.start();
+      noise.connect(bp); bp.connect(windGain); windGain.connect(master); windGain.connect(wet); noise.start();
+    }
+    // 音樂盒：A 小調加一個增四度（D#）製造不安感，間隔 4–9 秒
+    const NOTES = [440, 523.25, 622.25, 659.25, 783.99, 880, 1046.5];
+    function note() {
+      if (!on) return;
+      const t = actx.currentTime, f = NOTES[Math.floor(Math.random() * NOTES.length)];
+      [[f, 0], ...(Math.random() < 0.35 ? [[f * (Math.random() < 0.5 ? 0.75 : 1.189), 0.45]] : [])].forEach(([freq, d]) => {
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = "triangle"; o.frequency.value = freq;
+        g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.16, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 2.4);
+        o.connect(g); g.connect(wet); g.connect(master); o.start(t + d); o.stop(t + d + 2.5);
+      });
+      noteTimer = setTimeout(note, 4000 + Math.random() * 5000);
+    }
+    function start() {
+      if (on || !soundOn) return;
+      try {
+        actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+        if (actx.state === "suspended") actx.resume().catch(() => {});
+        if (!master) build();
+        on = true;
+        const t = actx.currentTime;
+        master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.linearRampToValueAtTime(VOL, t + 5); // 5 秒淡入
+        clearTimeout(noteTimer); noteTimer = setTimeout(note, 3000);
+      } catch (e) { /* 不支援時靜音 */ }
+    }
+    function stop() {
+      if (!on || !master) return;
+      on = false; clearTimeout(noteTimer);
+      const t = actx.currentTime;
+      master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.linearRampToValueAtTime(0, t + 1.2);
+    }
+    // 切到別的分頁時暫停，回來再繼續
+    document.addEventListener("visibilitychange", () => {
+      if (!actx) return;
+      if (document.hidden) actx.suspend().catch(() => {}); else if (soundOn) actx.resume().catch(() => {});
+    });
+    return { start, stop };
+  })();
+
   const sfx = {
     pick: () => { tone(660, 0.12, "triangle"); tone(990, 0.18, "triangle", 0.06, 0.08); },
     deny: () => tone(140, 0.25, "sawtooth", 0.05),
@@ -1690,6 +1762,7 @@
   // ---------------- 啟動 ----------------
   function start(resume) {
     $("title-screen").classList.add("hidden");
+    bgm.start(); // 瀏覽器要求使用者先點擊才能播聲音，所以在按開始／繼續時才啟動
     if (resume) { const s = load(); if (s) S = Object.assign(fresh(), s); render(); go(S.scene); }
     else { S = fresh(); render(); prologue(0); }
   }
@@ -1700,7 +1773,10 @@
   $("btn-file").addEventListener("click", () => { if (!busy) openFile(); });
   $("btn-hint").addEventListener("click", () => narrate("提示：" + nextObjective(), 5000));
   $("btn-court").addEventListener("click", () => { if (!busy) court("ask"); });
-  $("btn-sound").addEventListener("click", () => { soundOn = !soundOn; $("btn-sound").classList.toggle("off", !soundOn); });
+  $("btn-sound").addEventListener("click", () => {
+    soundOn = !soundOn; $("btn-sound").classList.toggle("off", !soundOn);
+    if (soundOn) bgm.start(); else bgm.stop();
+  });
   $("stage").addEventListener("click", () => { if (!busy && S.selected) { S.selected = null; renderInventory(); } });
 
   // 漂浮灰塵
