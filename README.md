@@ -28,7 +28,7 @@
 | `web/game_data.js` | 案件資料與固定規則的唯一來源：真相、證物、證詞、矛盾配對、結局條件、備援台詞 |
 | `v2/game.js`、`v2/style.css`、`v2/index.html` | 遊戲介面、道具與機關、進度存檔、法庭判定 |
 | `v2/fx.js` | WebGL 場景特效；背景載入 `v2/fx3d/` 的 Three.js 動畫 |
-| `api/ask.js` | Vercel 伺服器端函式，代理 Gemini API 產生證人台詞 |
+| `api/ask.js` | Vercel 伺服器端函式，代理 Gemini API 產生證人台詞（3D 版另有證人情緒、檢察官、整理玩家推理、結案報導） |
 | `assets/` | 場景、立繪、證物、序章插圖；`assets/v2/` 為解謎版的道具、特寫、特效素材 |
 
 美術素材以生成式 AI 製作：插畫與道具圖使用 Gemini 生圖，特效用的深度圖以 Depth Anything V2 計算。

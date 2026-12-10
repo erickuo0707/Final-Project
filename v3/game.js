@@ -61,6 +61,10 @@
     chat: { curator: [], guard: [], cleaner: [] },
     npcChat: { zhou: [], de: [] }, // 3D 版新增路人角色的對話
     npcCalls: 0,
+    aiUse: {},        // 其他 AI 功能各自用了幾次（檢察官、整理推理、結案報導）
+    t0: Date.now(),   // 開始時間（結案報導用）
+    hints: 0,
+    report: null,
     ending: null,
   });
   let S = fresh();
@@ -1406,6 +1410,8 @@
   // ---------------- 法庭（視覺小說式） ----------------
   // 版面：法庭背景＋中央證人大立繪＋底部舊紙對話框；左側切換證人，右側為提問或證物欄
   let courtTab = "ask", courtWitness = "cleaner", pick = { stmt: null }, verdictPick = { suspect: null, reason: null };
+  let prosLine = null, reasonDraft = { state: "idle", text: "" };
+  const EMO = { calm: "平靜", nervous: "緊張", angry: "不悅", sad: "低落", shaken: "動搖" };
   let courtLine = null; // 對話框目前顯示的那句 { who, text, tone }
   let pendingQuestion = null;
   function court(tab = courtTab, witnessId = courtWitness, newClue = null) {
@@ -1429,11 +1435,12 @@
         line = { wid: witnessId, who: w.name, text: "證人正在思考…", tone: "waiting" };
       } else if (!line || line.wid !== witnessId || line.tone === "waiting") {
         const last = [...S.chat[witnessId]].reverse().find((m) => m.role === "assistant");
-        line = { wid: witnessId, who: w.name, text: last ? last.text : `「${w.statement}」` };
+        line = { wid: witnessId, who: w.name, text: last ? last.text : `「${w.statement}」`, emotion: last?.emotion };
       }
       center = in3d ? "" : portraitStage(witnessId);
     }
     if (tab === "challenge") {
+      if (!prosLine && !flag("prosIntro")) { setFlag("prosIntro"); prosecutorSays("open", {}); }
       if (!line || line.mode !== "challenge") {
         line = { mode: "challenge", who: "審判長", text: pick.stmt
           ? "請出示能推翻這段證言的證物。"
@@ -1450,7 +1457,18 @@
         const sus = Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="accuse ${verdictPick.suspect === id ? "on" : ""}" data-sus="${id}" aria-pressed="${verdictPick.suspect === id}"><img src="${asset(x.image)}" alt=""/><span>${x.name}</span></button>`).join("");
         const rs = Object.entries(GD.FINAL_REASONS).map(([id, t]) => `<button class="testimony ${verdictPick.reason === id ? "on" : ""}" data-r="${id}" aria-pressed="${verdictPick.reason === id}">${t}</button>`).join("");
         center = `<section><h2>指認嫌疑人</h2><div class="accuse-row">${sus}</div></section>`;
-        side = `<div class="court-side"><p class="side-title">支持指控的證據鏈</p>${rs}<button class="red-btn" id="verdict-go" ${verdictPick.suspect && verdictPick.reason ? "" : "disabled"}>請審判長裁決</button></div>`;
+        const d = reasonDraft, chosen = verdictPick.reason ? GD.FINAL_REASONS[verdictPick.reason] : "";
+        const confirmBox = d.state === "confirm" ? `<div class="reason-confirm" role="status"><p class="side-title">書記官整理</p><p>${escapeHtml(d.paraphrase)}</p>
+            <p class="reason-match">最接近的論點：「${escapeHtml(GD.FINAL_REASONS[d.id])}」</p>
+            <div class="reason-actions"><button class="red-btn" id="reason-yes">就是這個意思</button><button class="ghost-btn" id="reason-no">不是，重寫</button></div></div>`
+          : d.state === "pending" ? `<p class="reason-wait" role="status">書記官正在整理你的推理……</p>`
+          : d.state === "unclear" ? `<p class="reason-wait" role="status">書記官：「辯方的意思不太明確，能再具體一點嗎？例如你用了哪些證物、它們怎麼互相對得上。」</p>` : "";
+        side = `<div class="court-side"><p class="side-title">用你自己的話說明證據鏈</p>
+          ${verdictPick.reason ? `<div class="reason-chosen"><small>已採用的論點</small><p>${escapeHtml(chosen)}</p><button class="ghost-btn" id="reason-reset">重新說明</button></div>`
+            : `<form id="reason-form"><textarea id="reason-input" maxlength="400" rows="4" placeholder="例如：我用了哪些證物、它們之間怎麼互相印證……" ${d.state === "pending" ? "disabled" : ""}>${escapeHtml(d.text || "")}</textarea>
+              <button class="red-btn" ${d.state === "pending" ? "disabled" : ""}>整理我的推理</button></form>${confirmBox}`}
+          <details class="reason-list"><summary>改用選項</summary>${rs}</details>
+          <button class="red-btn" id="verdict-go" ${verdictPick.suspect && verdictPick.reason ? "" : "disabled"}>請審判長裁決</button></div>`;
         line = { who: "審判長", text: "辯方，請指出把《海霧港灣》移出館外的人，並說明你的證據鏈。" };
       }
     }
@@ -1460,7 +1478,7 @@
         <div class="court-top">${tabs}<button class="ghost-btn" data-close>${in3d ? "離開座位（在法庭走動）" : "回到現場"}</button></div>
         ${switcher}
         <div class="court-center">${center}</div>
-        ${tab === "challenge" ? "" : `<div class="vn-dialog ${line.tone || ""}"><span class="vn-plate">${line.who}</span><p ${line.tone === "waiting" ? 'role="status"' : ""}>${escapeHtml(line.text)}</p></div>`}
+        ${tab === "challenge" ? "" : `<div class="vn-dialog ${line.tone || ""}"><span class="vn-plate">${line.who}${line.emotion && EMO[line.emotion] ? `<small class="emo emo-${line.emotion}">${EMO[line.emotion]}</small>` : ""}</span><p ${line.tone === "waiting" ? 'role="status"' : ""}>${escapeHtml(line.text)}</p></div>`}
         ${side}
       </div>`, "full");
     courtLine = line.tone === "waiting" ? null : line;
@@ -1526,7 +1544,7 @@
           <h2 id="challenge-step" tabindex="-1">${step}</h2><p>${instruction}</p></div>
         ${complete ? '<button class="red-btn" id="continue-verdict">前往結案</button>' : ""}
       </header>
-      ${reaction}${choices}
+      ${reaction}${prosLine ? `<div class="prosecutor-line${prosLine.pending ? " pending" : ""}"><b>檢察官 韓立</b><p>${escapeHtml(prosLine.text)}</p></div>` : ""}${choices}
       ${confirmed ? `<section class="challenge-confirmed" aria-labelledby="confirmed-heading"><h2 id="confirmed-heading">已成立的配對</h2><ul>${confirmed}</ul></section>` : ""}
     </div>`;
   }
@@ -1567,10 +1585,14 @@
       $("evidence-back").focus();
     }));
     box.querySelectorAll("[data-sus]").forEach((b) => b.addEventListener("click", () => { verdictPick.suspect = b.dataset.sus; court("verdict"); }));
+    $("reason-form")?.addEventListener("submit", (e) => { e.preventDefault(); const t = $("reason-input").value.trim(); if (t) interpretReason(t); });
+    $("reason-yes")?.addEventListener("click", () => { verdictPick.reason = reasonDraft.id; verdictPick.reasonText = reasonDraft.text; reasonDraft = { state: "idle", text: "" }; court("verdict"); });
+    $("reason-no")?.addEventListener("click", () => { reasonDraft = { state: "idle", text: reasonDraft.text }; court("verdict"); $("reason-input")?.focus(); });
+    $("reason-reset")?.addEventListener("click", () => { verdictPick.reason = null; reasonDraft = { state: "idle", text: verdictPick.reasonText || "" }; court("verdict"); });
     box.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => { verdictPick.reason = b.dataset.r; court("verdict"); }));
     $("verdict-go")?.addEventListener("click", () => {
       const ok = verdictPick.suspect === GD.CULPRIT_ID && verdictPick.reason === GD.CORRECT_REASON_ID;
-      S.ending = { ok }; save(); ok ? sfx.evidence() : sfx.deny(); playEnding(ok);
+      S.ending = { ok }; S.report = null; save(); ok ? sfx.evidence() : sfx.deny(); playEnding(ok);
     });
   }
   function showLog(wid) {
@@ -1583,7 +1605,7 @@
     if (pendingQuestion) return;
     const chat = S.chat[wid];
     chat.push({ role: "user", text: q });
-    let reply = null;
+    let reply = null, emotion = null;
     const usesAI = freeText && S.aiCalls < GD.MAX_AI_CALLS_PER_SESSION;
     if (usesAI) {
       const controller = new AbortController();
@@ -1596,7 +1618,7 @@
           signal: controller.signal });
         const result = await response.json();
         if (result.attempted) S.aiCalls++;
-        reply = result.reply;
+        reply = result.reply; emotion = result.emotion || null;
       } catch (error) {
         // 連線失敗時沿用既有的固定台詞。
       } finally {
@@ -1605,11 +1627,13 @@
       }
     }
     const text = reply || fallbackReply(wid, q);
-    chat.push({ role: "assistant", text });
+    if (!emotion) emotion = guessEmotion(wid, q);
+    chat.push({ role: "assistant", text, emotion });
     save();
+    if (S.scene === "courtroom") window.WORLD?.emote?.(wid, emotion);
     const box = $("overlay-box");
     if (!box.querySelector(".ask-form")) return;
-    if (courtWitness === wid) courtLine = { wid, who: GD.WITNESSES[wid].name, text };
+    if (courtWitness === wid) courtLine = { wid, who: GD.WITNESSES[wid].name, text, emotion };
     court("ask", courtWitness);
   }
   function fallbackReply(wid, q) {
@@ -1631,7 +1655,8 @@
     if (hit && !S.clues.includes(hit.clue_id)) {
       S.clues.push(hit.clue_id);
       const wid = GD.STATEMENTS[pick.stmt].witness_id;
-      if (S.scene === "courtroom") { window.WORLD?.courtCall?.(wid); window.WORLD?.punch?.("hit"); }
+      if (S.scene === "courtroom") { window.WORLD?.courtCall?.(wid); window.WORLD?.punch?.("hit"); window.WORLD?.emote?.(wid, "shaken"); }
+      prosecutorSays("hit", { witnessName: GD.STATEMENTS[pick.stmt].witness_name, statement: GD.STATEMENTS[pick.stmt].text, evidence: evidenceById[evId].title, summary: hit.summary });
       pick.stmt = null;
       const board = $("overlay-box").querySelector(".challenge-board");
       save(); sfx.objection();
@@ -1652,6 +1677,7 @@
     } else {
       S.wrong++; sfx.deny(); save();
       if (S.scene === "courtroom") window.WORLD?.punch?.("miss");
+      if (pick.stmt) prosecutorSays("miss", { witnessName: GD.STATEMENTS[pick.stmt].witness_name, statement: GD.STATEMENTS[pick.stmt].text, evidence: evidenceById[evId].title });
       courtLine = { mode: "challenge", who: "審判長", text: courtHint() || "這份證物無法推翻這段證言。", tone: "miss" };
       court("challenge");
       $("overlay-box").querySelector(".challenge-reaction").focus();
@@ -1681,8 +1707,8 @@
     const p = pages[i];
     if (S.ending.ok && p.reconstruction) return showReconstruction(p, i, pages.length);
     const img = p.art ? (art[p.art] ? art[p.art].src : asset(p.fallback)) : asset(p.image);
-    const btns = p.last === "retry" ? `<button class="red-btn" id="retry">重新推理</button>`
-      : p.last === "restart" ? `<button class="ghost-btn" id="restart">重新開始</button>`
+    const btns = p.last === "retry" ? `<button class="ghost-btn" id="end-news">看今天的報紙</button><button class="red-btn" id="retry">重新推理</button>`
+      : p.last === "restart" ? `<button class="red-btn" id="end-news">看 AI 結案報導</button><button class="ghost-btn" id="restart">重新開始</button>`
       : `<button class="red-btn" id="end-next">繼續</button>`;
     openOverlay(`<div class="prologue ending-page" style="background-image:url('${img}')">
       <div class="pro-band"><p class="pro-chapter">${p.kicker}</p><h2>${p.title}</h2>${p.text.split("\n").map((t) => `<p>${t}</p>`).join("")}</div>
@@ -1696,7 +1722,8 @@
       f.reveal({ src, duration: 1400 }).catch(() => {}).finally(() => { if (page.isConnected) ending(i + 1); }); // 下一張從墨暈裡浮現
     });
     $("end-prev")?.addEventListener("click", () => ending(i - 1));
-    $("retry")?.addEventListener("click", () => { S.ending = null; verdictPick = { suspect: null, reason: null }; save(); court("verdict"); });
+    $("end-news")?.addEventListener("click", () => showReport(S.ending.ok, () => ending(i)));
+    $("retry")?.addEventListener("click", () => { S.ending = null; S.report = null; reasonDraft = { state: "idle", text: "" }; verdictPick = { suspect: null, reason: null }; save(); court("verdict"); });
     $("restart")?.addEventListener("click", () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); });
     rustle();
   }
@@ -1803,6 +1830,91 @@
     $("pro-prev")?.addEventListener("click", () => prologue(i - 1));
   }
 
+  // ---------------- 生成式 AI 的其他用途（只產生文字；判定一律由程式決定） ----------------
+  const AI_LIMITS = { prosecutor: 8, reason: 4, report: 2 };
+  async function aiText(mode, context) {
+    S.aiUse = S.aiUse || {};
+    const n = S.aiUse[mode] || 0;
+    if (n >= AI_LIMITS[mode]) return null;
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+        body: JSON.stringify({ mode, context, sessionCallCount: n }) });
+      const j = await r.json();
+      if (j.attempted) { S.aiUse[mode] = n + 1; save(); }
+      return j.reply || null;
+    } catch (e) { return null; } finally { clearTimeout(timer); }
+  }
+  // 證人情緒：AI 沒回時，依問題關鍵字粗略判斷（只影響表情動作）
+  function guessEmotion(wid, q) {
+    const hot = { curator: ["展廳", "18:42", "門禁", "林月琴", "署名", "恆溫箱"], guard: ["旁路", "控制台", "警報", "紀錄"], cleaner: ["偷", "竊", "上樓", "犯人"] }[wid] || [];
+    return hot.some((k) => q.includes(k)) ? (wid === "curator" ? "angry" : "nervous") : wid === "cleaner" ? "nervous" : "calm";
+  }
+  // 檢察官韓立：開場挑釁、被駁回時嘲諷、矛盾成立時慌張。台詞由 AI 即時生成，失敗時用固定台詞
+  const PROS_FALLBACK = {
+    open: ["辯方，你手上那幾張紙，撐得過我的三句話嗎？", "清潔員半夜留在館裡——這還需要什麼推理？"],
+    miss: ["這就是辯方的王牌？我差點笑出聲。", "異議駁回。辯方，下次記得先讀過證物再出示。", "拿錯證物也是一種才能呢，辯方。"],
+    hit: ["什……！這、這只是一時的記錯而已！", "哼，一兩個時間對不上，改變不了大局！", "可惡……審判長，控方需要重新整理資料！"],
+  };
+  async function prosecutorSays(event, ctx) {
+    const pool = PROS_FALLBACK[event];
+    prosLine = { pending: true, text: "……" };
+    const el = () => $("overlay-box").querySelector(".prosecutor-line p");
+    if (el()) { el().textContent = "……"; el().parentElement.classList.add("pending"); }
+    if (S.scene === "courtroom") window.WORLD?.emote?.("prosecutor", event === "hit" ? "shaken" : "angry");
+    const reply = await aiText("prosecutor", { event, ...ctx });
+    prosLine = { pending: false, text: reply || pool[Math.floor(Math.random() * pool.length)] };
+    const node = el();
+    if (node) { node.textContent = prosLine.text; node.parentElement.classList.remove("pending"); }
+    else if (courtTab === "challenge" && $("overlay-box").querySelector(".challenge-board")) court("challenge");
+  }
+  // 玩家用自己的話寫推理 → AI 歸類到最接近的論點 → 玩家確認 → 程式判定
+  const REASON_KEYWORDS = {
+    combined_evidence: ["紀錄", "印證", "交叉", "門禁", "警報", "出庫", "監視", "時間", "多", "證據鏈", "對得上", "整合", "都"],
+    guard: ["保全", "陳建中", "一個矛盾", "說謊", "只要"],
+    cleaner: ["簽到", "簽退", "地下室", "清潔", "王冠宇", "沒離開"],
+  };
+  function localReason(text) {
+    let best = null, score = 0;
+    for (const [id, ks] of Object.entries(REASON_KEYWORDS)) { const sc = ks.filter((k) => text.includes(k)).length; if (sc > score) { score = sc; best = id; } }
+    return score ? { id: best, paraphrase: `辯方主張：${text.slice(0, 60)}${text.length > 60 ? "……" : ""}` } : null;
+  }
+  async function interpretReason(text) {
+    reasonDraft = { state: "pending", text }; court("verdict");
+    let r = await aiText("reason", { text, options: GD.FINAL_REASONS });
+    if (!r || r.id === "none" || !GD.FINAL_REASONS[r.id]) r = r && r.id === "none" ? null : localReason(text);
+    reasonDraft = r ? { state: "confirm", text, id: r.id, paraphrase: r.paraphrase } : { state: "unclear", text };
+    if (courtTab === "verdict") court("verdict");
+  }
+  // 結案報導：依這一局的實際過程，由 AI 寫一篇《霧港日報》新聞＋審判長評語
+  function playStats() {
+    const asked = Object.entries(S.chat).filter(([, c]) => c.some((m) => m.role === "user")).map(([id]) => GD.WITNESSES[id].name);
+    return { minutes: Math.max(1, Math.round((Date.now() - (S.t0 || Date.now())) / 60000)), questions: Object.values(S.chat).reduce((n, c) => n + c.filter((m) => m.role === "user").length, 0),
+      asked: asked.join("、") || "沒有", wrong: S.wrong || 0, hints: S.hints || 0 };
+  }
+  function fallbackReport(ok, st) {
+    return ok ? { headline: "清潔員王冠宇無罪　美術館調包案真相大白", body: `霧港地方法院昨日宣判，被控竊取名畫《海霧港灣》的清潔員王冠宇無罪。辯護律師以門禁紀錄、警報旁路紀錄與出庫單等證物，指出證詞中的矛盾，並重建案發當晚 18:41 至 18:56 的經過。\n據了解，辯護律師這次共詢問證人 ${st.questions} 次，對質時出錯 ${st.wrong} 次，花了約 ${st.minutes} 分鐘完成準備。`, judge: "審判長：「證據會說話，前提是有人願意一項一項聽完。」" }
+      : { headline: "美術館名畫調包案　清潔員嫌疑未洗清", body: `被控竊取名畫《海霧港灣》的清潔員王冠宇，昨日在霧港地方法院未能洗清嫌疑。辯方提出的證據鏈未獲審判長採納，原畫至今下落不明。\n辯護律師這次詢問證人 ${st.questions} 次、對質出錯 ${st.wrong} 次，是否再提新事證，備受關注。`, judge: "審判長：「本庭只看證據鏈。辯方若有新的推理，隨時可以再提出。」" };
+  }
+  async function showReport(ok, back) {
+    const st = playStats();
+    const render = (rep, loading) => {
+      openOverlay(`<div class="newspaper"><p class="np-mast">霧港日報<small>FOG HARBOR DAILY　·　生成式 AI 結案報導</small></p>
+        ${loading ? `<p class="np-loading" role="status">記者正在趕稿……</p>` : `<h2>${escapeHtml(rep.headline)}</h2>${rep.body.split("\n").filter(Boolean).map((t) => `<p>${escapeHtml(t)}</p>`).join("")}<blockquote>${escapeHtml(rep.judge)}</blockquote>`}
+        <p class="np-note">這篇報導由生成式 AI 依你這一局的過程即時撰寫（詢問 ${st.questions} 次、出錯 ${st.wrong} 次、約 ${st.minutes} 分鐘），每次都不一樣。</p>
+        <div class="pro-actions"><button class="ghost-btn" id="np-back">返回</button></div></div>`, "wide");
+      $("np-back").addEventListener("click", back);
+    };
+    if (S.report && S.report.ok === ok) return render(S.report.rep);
+    render(null, true);
+    let facts = [];
+    if (ok) { const [p1, rec, motive, dawn] = goodEnding(); facts = [p1.text, ...rec.reconstruction.map((r) => `${r.time} ${r.text}`), motive.text, dawn.text]; }
+    else facts = ["清潔員王冠宇被控竊取《海霧港灣》，辯方提出的證據鏈未獲採納，原畫下落不明。"];
+    const rep = (await aiText("report", { ok, facts, stats: st })) || fallbackReport(ok, st);
+    S.report = { ok, rep }; save();
+    if ($("overlay-box").querySelector(".newspaper")) render(rep);
+  }
+
   // ---------------- 3D 過場動畫（序章與結局；?nofx 或減少動態時改回圖文頁） ----------------
   const canCut = () => animateEffects() && !!window.WORLD?.cutscene;
   const PAINT = [0, 2.3, -4.9];
@@ -1846,7 +1958,7 @@
       { room: "curator_office", cam: [[-1.9, 1.75, 1.5], [-0.35, 1.4, 0.05]], look: [[0.2, 1, -1.2], [0.4, 0.92, -1]], dur: 10000,
         chapter: motive.kicker, title: motive.title, text: one(motive.text) },
       { room: "courtroom_dawn", cam: [[-2.6, 1.6, -2.6], [-1.7, 1.65, -0.8]], look: [[0, 1.3, 1], [0, 1.5, 6.2]], dur: 10000,
-        hide: ["w_curator", "w_guard", "judgeFig"], actor: { hid: "w_cleaner", from: [0, -0.2], to: [0, 5.9], at: .1, until: .95 },
+        hide: ["w_curator", "w_guard", "judgeFig", "prosecutorFig"], actor: { hid: "w_cleaner", from: [0, -0.2], to: [0, 5.9], at: .1, until: .95 },
         chapter: dawn.kicker, title: dawn.title, text: one(dawn.text) },
       { room: "studio", cam: [[-1.7, 1.75, 1.7], [-0.1, 1.45, -0.15]], look: [[0.3, 1.2, -1.6], [0.35, 1.4, -1.6]], dur: 11000,
         chapter: coda.kicker, title: coda.title, text: one(coda.text) },
@@ -1860,7 +1972,8 @@
   ];
   function finale() {
     openOverlay(`<div class="finale"><p class="pro-chapter">結案｜辯護成功</p><h2>霧港館的第六個人</h2><p>謝謝你玩到最後。</p>
-      <div class="pro-actions"><button class="ghost-btn" id="end-review">圖文回顧</button><button class="red-btn" id="restart">重新開始</button></div></div>`, "small");
+      <div class="pro-actions"><button class="red-btn" id="end-news">看 AI 結案報導</button><button class="ghost-btn" id="end-review">圖文回顧</button><button class="ghost-btn" id="restart">重新開始</button></div></div>`, "small");
+    $("end-news").addEventListener("click", () => showReport(true, finale));
     $("end-review").addEventListener("click", () => ending(0));
     $("restart").addEventListener("click", () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); });
   }
@@ -1887,7 +2000,7 @@
   if (load()) $("btn-continue").classList.remove("hidden");
   $("btn-map").addEventListener("click", () => { if (!busy) openMap(); });
   $("btn-file").addEventListener("click", () => { if (!busy) openFile(); });
-  $("btn-hint").addEventListener("click", () => narrate("提示：" + nextObjective(), 5000));
+  $("btn-hint").addEventListener("click", () => { S.hints = (S.hints || 0) + 1; narrate("提示：" + nextObjective(), 5000); });
   $("btn-court").addEventListener("click", () => { if (!busy) enterCourt(); });
   $("btn-sound").addEventListener("click", () => {
     soundOn = !soundOn; $("btn-sound").classList.toggle("off", !soundOn);

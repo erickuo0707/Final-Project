@@ -855,6 +855,9 @@ const ROOMS = {
       f.position.set(x, 0, z); f.rotation.y = Math.PI / 2; f.userData.home = [x, z, Math.PI / 2]; f.userData.path = null;
       g.add(f); figs[id] = f; hs["w_" + id] = f;
     }
+    // 檢察官韓立：站在檢方席後
+    const pros = person({ coat: 0x2a2236, pants: 0x1a1622, hair: 0x141012, h: 1.02, art: "assets/v2/prosecutor_full.png" });
+    pros.position.set(2.6, 0, 1.95); pros.rotation.y = Math.PI; g.add(pros); figs.prosecutor = pros; hs.prosecutorFig = pros; obs.push([2.25, 1.6, 2.95, 2.3]);
     // 旁聽席與欄杆
     for (const z of [4.5, 5.7]) for (const x of [-3.1, 3.1]) { box(4, .08, .5, dark, x, .45, z, g); box(4, .6, .06, dark, x, .78, z + .25, g); obs.push([x - 2.05, z - .35, x + 2.05, z + .35]); }
     for (const x of [-3.7, 3.7]) { box(4.6, .06, .08, wood, x, 1, 3.5, g); for (let i = -2; i <= 2; i++) cyl(.03, .03, 1, wood, 6, g).position.set(x + i * 1.1, .5, 3.5); obs.push([x - 2.3, 3.4, x + 2.3, 3.6]); }
@@ -877,10 +880,11 @@ const ROOMS = {
       const sun = spot(0xffb070, 140, [9, 5.5, 1], [-2, 0, -1], .5, .7, true); g.add(sun, sun.target);
       const motes = dust(200, 1, 0, 4, 5, .5, 5); g.add(motes); ticks.push((t) => motes.userData.tick(t));
     }
-    // 證人走動：被傳喚的人走到證人席，其他人回座
+    // 證人走動：被傳喚的人走到證人席，其他人回座；AI 標出的情緒會變成動作與頭上的符號
     ticks.push((t, dt) => {
       for (const [id, f] of Object.entries(figs)) {
         f.userData.tick(t, player.x, player.z);
+        applyEmote(f);
         const path = f.userData.path; if (!path || !path.length) continue;
         const tg = path[0], dx = tg[0] - f.position.x, dz = tg[1] - f.position.z, d = Math.hypot(dx, dz);
         const base = Math.abs(f.position.x) < .7 && f.position.z < -.95 && f.position.z > -2.3 ? .18 : 0; // 站上證人席的踏台
@@ -1188,13 +1192,46 @@ const titleCard = document.createElement("div"); titleCard.className = "cine-tit
 const bars = document.createElement("div"); bars.className = "letterbox"; bars.innerHTML = "<i></i><i></i>"; stage.append(bars);
 
 
+// ---------------------------------------------------------------- 角色情緒（由 AI 回答附帶的情緒標籤觸發，只是表演）
+const EMO_FX = { nervous: { sym: "💧", dur: 3 }, shaken: { sym: "‼", dur: 2.6 }, angry: { sym: "💢", dur: 2.4 }, sad: { sym: "…", dur: 3 }, calm: { sym: "", dur: 0 } };
+function emoSprite(sym) {
+  const tex = canvasTex("emo" + sym, 128, 128, (x, w, h) => { x.font = "88px 'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "#fff4d8"; x.strokeStyle = "rgba(0,0,0,.6)"; x.lineWidth = 6; x.strokeText(sym, w / 2, h / 2 + 6); x.fillText(sym, w / 2, h / 2 + 6); });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  s.scale.set(.32, .32, 1); s.raycast = () => {}; return s;
+}
+function emote(id, type) {
+  const r = current?.figs ? current : built.courtroom; const f = r?.figs?.[id]; const fx0 = EMO_FX[type];
+  if (!f || !fx0 || !fx0.dur || reduced) return;
+  if (f.userData.emoS) f.userData.emoS.removeFromParent();
+  const sp = emoSprite(fx0.sym); sp.position.set(.22, 1.95, 0); f.add(sp);
+  f.userData.emote = { type, t0: performance.now(), dur: fx0.dur }; f.userData.emoS = sp;
+}
+function applyEmote(f) {
+  const e = f.userData.emote, prev = f.userData.eo || [0, 0];
+  let ox = 0, oz = 0, rz = 0, sy = 1;
+  if (e) {
+    const k = (performance.now() - e.t0) / 1000, fade = Math.max(0, 1 - k / e.dur), back = Math.sin(Math.min(1, k * 2.5) * Math.PI / 2) * fade;
+    if (e.type === "nervous") ox = Math.sin(k * 38) * .012 * fade;
+    if (e.type === "shaken") { oz = -.18 * back; rz = Math.sin(k * 26) * .03 * fade; }
+    if (e.type === "angry") { oz = .1 * back; sy = 1 + .03 * fade * Math.abs(Math.sin(k * 7)); }
+    if (e.type === "sad") sy = 1 - .035 * back;
+    if (f.userData.emoS) { f.userData.emoS.position.y = 1.95 + Math.sin(k * 4) * .04; f.userData.emoS.material.opacity = Math.min(1, fade * 3); }
+    if (fade <= 0) { f.userData.emote = null; f.userData.emoS?.removeFromParent(); f.userData.emoS = null; }
+  }
+  // 位移以「面向鏡頭」的方向計算，往後退就是遠離鏡頭
+  const dx = camera.position.x - f.position.x, dz = camera.position.z - f.position.z, d = Math.hypot(dx, dz) || 1;
+  const wx = dx / d * oz + (dz / d) * ox, wz = dz / d * oz - (dx / d) * ox;
+  f.position.x += wx - prev[0]; f.position.z += wz - prev[1]; f.userData.eo = [wx, wz];
+  f.rotation.z = rz; f.scale.y = sy;
+}
+
 // ---------------------------------------------------------------- 法庭：傳喚證人、鏡頭定格、異議的閃光
 let hold = null;
 // 證人席只能從後方開口進出，避免穿過欄杆
 function courtCall(wid) {
   const r = built.courtroom; if (!r) return;
   for (const [id, f] of Object.entries(r.figs)) {
-    if (id === "judge") continue;
+    if (id === "judge" || id === "prosecutor") continue;
     const p = f.position, atStand = Math.abs(p.x - r.STAND[0]) < .3 && Math.abs(p.z - r.STAND[1]) < .3, h = f.userData.home;
     if (id === wid && !atStand) f.userData.path = [[-1.4, -2.8, 0], [0, -2.8, 0], [r.STAND[0], r.STAND[1], 0]];
     else if (id !== wid && (atStand || Math.hypot(p.x - h[0], p.z - h[1]) > .05)) f.userData.path = [[0, -2.8, 0], [-1.4, -2.8, 0], [h[0], h[1], h[2]]];
@@ -1404,7 +1441,7 @@ window.WORLD = {
     for (const [hid, obj] of Object.entries(r.hs)) if (!obj.visible && !obj.userData.glint) obj.visible = true;
   },
   setBusy(v) { busy = v; if (v) { autoWalk = null; keys.clear(); } },
-  leave, enter, cutscene, courtCall, courtView, punch,
+  leave, enter, cutscene, courtCall, courtView, punch, emote,
   // 測試用：目前站位、可互動物件、把某個熱區物件投影到畫面座標
   debug: {
     get pr() { return curPR; },

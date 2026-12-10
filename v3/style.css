@@ -111,3 +111,32 @@ body.court-open .top-bar, body.court-open .inventory, body.court-open .world-lab
   .court2.court-3d.court-verdict .accuse img { height: min(16vh, 120px); }
   .court2.court-3d.court-challenge .court-center { left: 50%; top: 66px; bottom: 16px; transform: translateX(-50%); width: min(94vw, 860px); overflow: auto; }
 }
+
+/* AI：證人情緒、檢察官、自己的話指控、結案報導 */
+.vn-plate .emo { margin-left: 8px; padding: 1px 7px; border-radius: 10px; font-size: 12px; font-weight: 600; letter-spacing: 0; background: #3a3a3a; color: #fff; vertical-align: middle; }
+.emo-nervous { background: #2a5a8a !important; } .emo-angry { background: #a3262b !important; } .emo-shaken { background: #b8721a !important; } .emo-sad { background: #4a4a6a !important; } .emo-calm { background: #3a5a4a !important; }
+.prosecutor-line { margin: 10px 0; padding: 10px 14px; background: rgba(40, 24, 56, .85); border: 1px solid #6a4a8a; border-radius: 4px; color: #efe4f8; }
+.prosecutor-line b { display: block; font-size: 13px; color: #c9a8f0; margin-bottom: 4px; letter-spacing: .1em; }
+.prosecutor-line p { margin: 0; font-size: 15px; line-height: 1.6; }
+.prosecutor-line.pending p { opacity: .6; }
+#reason-form { display: flex; flex-direction: column; gap: 8px; }
+#reason-input { width: 100%; box-sizing: border-box; resize: vertical; min-height: 84px; padding: 8px 10px; background: #120c09; color: #efe4d2; border: 1px solid #5a4636; font: 15px/1.6 system-ui, "Noto Sans TC", sans-serif; }
+.reason-confirm, .reason-chosen { margin-top: 10px; padding: 10px 12px; background: rgba(50, 36, 26, .9); border: 1px solid #8a6a4a; }
+.reason-confirm p, .reason-chosen p { margin: 4px 0; font-size: 14px; line-height: 1.6; }
+.reason-match { color: #f0d6a8; }
+.reason-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.reason-chosen small { color: #c9b9a0; }
+.reason-wait { margin: 8px 0 0; font-size: 14px; color: #d8c8b0; }
+.reason-list { margin-top: 10px; font-size: 14px; }
+.reason-list summary { cursor: pointer; color: #c9b9a0; margin-bottom: 6px; }
+.newspaper { padding: 6px 4px; color: #2a2016; background: #efe6d2; margin: -26px -30px; padding: 26px 34px; font-family: "Noto Serif TC", "PMingLiU", serif; }
+.newspaper .np-mast { margin: 0 0 12px; padding-bottom: 8px; border-bottom: 3px double #2a2016; font-size: 30px; font-weight: 900; letter-spacing: .3em; text-align: center; }
+.newspaper .np-mast small { display: block; font-size: 11px; letter-spacing: .25em; font-weight: 400; margin-top: 4px; }
+.newspaper h2 { font-size: 24px; margin: 6px 0 12px; line-height: 1.4; }
+.newspaper p { font-size: 16px; line-height: 1.85; margin: 0 0 10px; text-indent: 2em; }
+.newspaper blockquote { margin: 14px 0; padding: 10px 14px; border-left: 4px solid #8a2a1a; background: rgba(138, 42, 26, .08); font-weight: 700; }
+.newspaper .np-note { font-size: 12px; color: #6a5a46; text-indent: 0; }
+.newspaper .np-loading { text-align: center; padding: 40px 0; text-indent: 0; }
+.newspaper .pro-actions { position: static; display: flex; justify-content: center; margin-top: 12px; }
+.newspaper .ghost-btn { color: #2a2016; border-color: #8a7a62; background: transparent; }
+.newspaper .ghost-btn:hover { background: rgba(0,0,0,.06); }
