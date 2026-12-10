@@ -1,0 +1,37 @@
+/* 3D 版：沿用 ../v2/style.css 的介面（道具欄、視窗、法庭、結局），只改舞台與 3D 專用元素 */
+
+/* 舞台填滿道具欄以上的整個畫面（3D 不需要固定 16:9） */
+.stage.stage-3d {
+  width: 100vw; height: calc(100dvh - 96px); aspect-ratio: auto; margin-bottom: 96px;
+  -webkit-mask-image: none; mask-image: none; background: #050606;
+}
+@media (max-width: 700px) { .stage.stage-3d { height: calc(100dvh - 76px); margin-bottom: 76px; } }
+.world-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.stage-3d .walk-veil { z-index: 4; }
+.stage-3d .scene-title { z-index: 3; }
+
+/* 滑到物件上時的名稱 */
+.world-label {
+  position: absolute; z-index: 3; transform: translateX(-50%); padding: 4px 12px; white-space: nowrap; pointer-events: none;
+  color: var(--ink); font-size: 14px; letter-spacing: .06em;
+  background: rgba(20, 6, 6, .82); border: 1px solid rgba(214, 160, 90, .55); box-shadow: 0 4px 14px rgba(0, 0, 0, .6);
+}
+.world-label.hidden { display: none; }
+
+/* 操作說明：進房間時浮現幾秒 */
+.world-help {
+  position: absolute; z-index: 3; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 6px 16px; pointer-events: none;
+  color: #e8dccb; font: 13px system-ui, "Noto Sans TC", sans-serif; letter-spacing: .05em; white-space: nowrap;
+  background: rgba(0, 0, 0, .55); border-radius: 20px; opacity: 0;
+}
+.world-help.fade { animation: help-fade 6s ease forwards; }
+@keyframes help-fade { 0% { opacity: 0; } 10%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* 手機搖桿（左下） */
+.joystick {
+  position: absolute; z-index: 3; left: 22px; bottom: 22px; width: 110px; height: 110px; border-radius: 50%; touch-action: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)); border: 1px solid rgba(255, 255, 255, .2);
+}
+.joystick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(214, 160, 90, .35); border: 1px solid rgba(255, 230, 190, .5); transition: transform .05s; }
+.joystick.hidden { display: none; }
+@media (max-height: 500px) { .joystick { width: 90px; height: 90px; left: 14px; bottom: 12px; } .world-help { bottom: 8px; } }
