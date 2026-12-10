@@ -341,7 +341,24 @@ function person(look) {
   if (look.cane) { const c = cyl(.015, .015, .9, M({ color: 0x3a2414 }), 6, g); c.position.set(.33, .45, .12); c.rotation.z = -.08; }
   let phone = null;
   if (look.phone) { phone = new THREE.Group(); box(.07, .13, .01, M({ color: 0x111111 }), 0, 0, 0, phone); const scr = plane(.06, .11, M({ color: 0x000000, emissive: 0x9fd0ff, emissiveIntensity: 1.4 }), phone); scr.position.z = .006; phone.position.set(.12, .6, .2); phone.rotation.x = -.6; torso.add(phone); }
+  // 有手繪全身立繪（assets/v2/npc_<id>_full.png）就換成會轉向玩家的紙片立牌，否則維持程式建模的人物
+  let card = null;
+  if (look.art) new THREE.TextureLoader().load(A(look.art), (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const h = 1.72 * (look.h || 1), w = h * tex.image.width / tex.image.height;
+    card = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, alphaTest: .45, side: THREE.DoubleSide, roughness: .9 }));
+    card.position.y = h / 2; card.castShadow = true; card.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: .45 });
+    g.children.forEach((c) => { if (c !== card) c.visible = false; });
+    g.add(card);
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, h, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = h / 2; g.add(hit);
+  }, undefined, () => {});
   g.userData.tick = (t, px, pz) => {
+    if (card) { // 立牌：微微呼吸、永遠轉向玩家
+      const wp = g.getWorldPosition(new THREE.Vector3());
+      card.rotation.y = Math.atan2(px - wp.x, pz - wp.z) - g.rotation.y;
+      card.scale.y = 1 + Math.sin(t * 1.6) * .006;
+      return;
+    }
     torso.scale.y = 1 + Math.sin(t * 1.6) * .006;
     const wp = g.getWorldPosition(new THREE.Vector3()), dx = px - wp.x, dz = pz - wp.z, near = Math.hypot(dx, dz) < 5;
     const want = near ? Math.max(-.9, Math.min(.9, Math.atan2(dx, dz) - g.rotation.y)) : Math.sin(t * .3) * .25;
@@ -412,9 +429,9 @@ const ROOMS = {
     const side = spot(0x9ab4ff, 0, [5.5, 3.2, -1], [0, 2.3, -5], .35, .7); g.add(side, side.target); // 18:42 的側光
     const motes = dust(160, 0, -3.6, 1.6, 1, .5, 4.4); g.add(motes);
     // 周伯：展廳西南角
-    const zhou = person({ coat: 0x5a5650, pants: 0x2a2826, hair: 0xd8d4cc, h: .95, glasses: true, cane: true });
+    const zhou = person({ coat: 0x5a5650, pants: 0x2a2826, hair: 0xd8d4cc, h: .95, glasses: true, cane: true, art: "assets/v2/npc_zhou_full.png" });
     zhou.position.set(-4.2, 0, 3.1); zhou.rotation.y = 2.4; g.add(zhou); hs.npcZhou = zhou; obs.push([-4.55, 2.75, -3.85, 3.45]);
-    g.add(point(0xffd9a6, 2.4, [-3.6, 2.6, 2.6], 4));
+    g.add(point(0xffd9a6, 7, [-3.5, 2.7, 2.5], 5));
     ticks.push((t) => zhou.userData.tick(t, player.x, player.z));
     ticks.push((t) => {
       motes.userData.tick(t);
@@ -542,7 +559,7 @@ const ROOMS = {
     const handle = new THREE.Mesh(new THREE.TorusGeometry(.35, .025, 6, 16, Math.PI), steel); handle.position.set(1.05, .65, 0); handle.rotation.set(0, Math.PI / 2, Math.PI / 2); crate.add(handle);
     crate.position.set(2.4, 0, -2.6); g.add(crate); hs.crate = crate; obs.push([1.45, -3.2, 3.45, -2]);
     // 阿德：站在恆溫箱前滑手機
-    const de = person({ coat: 0x1f2c44, pants: 0x2b2b30, hair: 0x1a1410, h: 1.05, vest: 0xd46a1a, cap: 0x2a3a5a, phone: true });
+    const de = person({ coat: 0x1f2c44, pants: 0x2b2b30, hair: 0x1a1410, h: 1.05, vest: 0xd46a1a, cap: 0x2a3a5a, phone: true, art: "assets/v2/npc_de_full.png" });
     de.position.set(1.3, 0, -1.55); de.rotation.y = .5; g.add(de); hs.npcDe = de;
     const deBlock = [.95, -1.9, 1.65, -1.2]; obs.push(deBlock);
     g.add(point(0xffc98a, 3, [1.6, 2.4, -.8], 4.5));
