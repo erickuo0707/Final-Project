@@ -13,7 +13,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // ---------------------------------------------------------------- 渲染器
 const stage = $("stage");
 const renderer = new THREE.WebGLRenderer({ antialias: !coarse, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, coarse ? 1.25 : 1.5));
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, coarse ? 2 : 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.5;
@@ -30,7 +30,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 // ---------------------------------------------------------------- 後製：泛光、色差、暗角、底片顆粒、色調映射
 // 場景先畫到浮點緩衝，再經過亮部擷取＋兩層模糊做泛光，最後合成時做 ACES 色調映射與鏡頭效果
 const PP_ON = !new URLSearchParams(location.search).has("nopp");
-const fx = { bloom: .7, ca: .0012, vignette: .5, grain: .012, exposure: 2.1, red: 0, shake: 0, flash: 0 }; // 演出時會動態調整
+const fx = { bloom: .45, ca: 0, vignette: .35, grain: .004, exposure: 2.7, red: 0, shake: 0, flash: 0 }; // 演出時會動態調整
 const rtScene = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: coarse ? 0 : 4 });
 const rtHalf = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
 const rtQuarter = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
@@ -64,7 +64,7 @@ const compMat = new THREE.ShaderMaterial({ vertexShader: VS,
     c = mix(c, c * vec3(1.25, .55, .5), red);
     c += flash;
     c *= mix(1., smoothstep(.85, .2, r), vignette);
-    c += (hash(vUv * res + fract(time * 13.7)) - .5) * grain;
+    c += (hash(vUv * res + fract(floor(time * 24.) * .137)) - .5) * grain;
     gl_FragColor = vec4(srgb(clamp(c, 0., 1.)), 1.); }` });
 function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(ppScene, ppCam); }
 function renderFrame(time) {
@@ -107,7 +107,7 @@ function canvasTex(key, w, h, draw, repeat = [1, 1]) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(...repeat);
-  t.anisotropy = 4;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   texCache.set(k, t);
   return t;
 }
@@ -116,7 +116,7 @@ function imgTex(path) {
   if (texCache.has(path)) return texCache.get(path);
   const t = loader.load(A(path));
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   texCache.set(path, t);
   return t;
 }
@@ -435,12 +435,12 @@ const ROOMS = {
     ticks.push((t) => zhou.userData.tick(t, player.x, player.z));
     ticks.push((t) => {
       motes.userData.tick(t);
-      const c = (t - 6) % 18, a = t < 6 || c > 8 ? 0 : c < 2.5 ? c / 2.5 : c < 5.5 ? 1 : 1 - (c - 5.5) / 2.5;
+      const c = (t - 10) % 40, a = t < 10 || c > 8 ? 0 : c < 2.5 ? c / 2.5 : c < 5.5 ? 1 : 1 - (c - 5.5) / 2.5;
       ghost.material.opacity = a * .55; side.intensity = a * 26; key.intensity = 70 - a * 30;
       ghostEvent(a);
       ghost.position.x = .55 + Math.sin(t * 1.7) * .01 * a;
     });
-    return { room, group: g, hs, obs, ticks, fog: [0x07090d, .045], spawn: { default: [0, 3.4, 0], security: [4.6, 2.2, .6], curator_office: [-4.6, .5, -.7] } };
+    return { room, group: g, hs, obs, ticks, fog: [0x07090d, .03], exposure: 3.6, spawn: { default: [0, 3.4, 0], security: [4.6, 2.2, .6], curator_office: [-4.6, .5, -.7] } };
   },
 
   security() {
@@ -488,7 +488,7 @@ const ROOMS = {
     const fl = point(0xdfe8ff, 9, [0, 2.9, -1], 9); g.add(fl);
     const key = spot(0xfff0d0, 30, [0, 3.1, -1.8], [0, 1.7, -4], .55, .6, true); g.add(key, key.target);
     g.add(new THREE.HemisphereLight(0x50605c, 0x0a0908, .5), point(0xff3a2a, 1.2, [2.7, 1.5, -3.6], 3));
-    ticks.push((t) => { const f = Math.sin(t * 37) > .97 ? .35 : 1; fl.intensity = 9 * f; tube.material.emissiveIntensity = .6 * f; });
+    ticks.push((t) => { const f = Math.sin(t * 37) > .985 ? .8 : 1; fl.intensity = 9 * f; tube.material.emissiveIntensity = .6 * f; });
     return { room, group: g, hs, obs, ticks, fog: [0x0a0e0e, .05], spawn: { default: [0, 2.6, 0], gallery: [3.4, .3, .8], basement: [-1.6, 2.9, 0], loading_dock: [-3.4, .2, -.6] } };
   },
 
@@ -535,8 +535,8 @@ const ROOMS = {
     const bulbMesh = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 8), M({ color: 0xffffff, emissive: 0xffd9a0, emissiveIntensity: 2 })); bulbMesh.position.set(-.5, 2.62, .5); g.add(bulbMesh);
     cyl(.005, .005, .38, M({ color: 0x111111 }), 4, g).position.set(-.5, 2.81, .5);
     const motes = dust(120, 1.9, -1.7, 1.3, .7, .9, 2.4); g.add(motes);
-    ticks.push((t) => { motes.userData.tick(t); const f = Math.sin(t * 23) > .985 || Math.sin(t * 3.1) > .995 ? .2 : 1; bulb.intensity = 6 * f; bulbMesh.material.emissiveIntensity = 2 * f; });
-    return { room, group: g, hs, obs, ticks, fog: [0x0b0d0c, .08], spawn: { default: [0, 2.6, 0], security: [-1.2, -2.6, -1.9], restoration: [3.6, .8, .64] } };
+    ticks.push((t) => { motes.userData.tick(t); const f = Math.sin(t * 23) > .985 || Math.sin(t * 3.1) > .995 ? .65 : 1; bulb.intensity = 6 * f; bulbMesh.material.emissiveIntensity = 2 * f; });
+    return { room, group: g, hs, obs, ticks, fog: [0x0b0d0c, .06], exposure: 3.2, spawn: { default: [0, 2.6, 0], security: [-1.2, -2.6, -1.9], restoration: [3.6, .8, .64] } };
   },
 
   loading_dock() {
@@ -567,8 +567,8 @@ const ROOMS = {
     ticks.push((t, dt) => {
       de.userData.tick(t, player.x, player.z);
       if (window.__v2?.state?.flags?.deCrate) {
-        const tx = -.2, tz = -.2, dx = tx - de.position.x, dz = tz - de.position.z, d = Math.hypot(dx, dz);
-        if (d > .03) { const st = Math.min(d, (dt || .016) * 1.2); de.position.x += dx / d * st; de.position.z += dz / d * st; de.rotation.y += (Math.atan2(dx, dz) - de.rotation.y) * .1; de.position.y = Math.abs(Math.sin(t * 8)) * .02; }
+        const tx = 4.4, tz = -1.3, dx = tx - de.position.x, dz = tz - de.position.z, d = Math.hypot(dx, dz);
+        if (d > .03) { const st = Math.min(d, (dt || .016) * 1.6); de.position.x += dx / d * st; de.position.z += dz / d * st; de.rotation.y += (Math.atan2(dx, dz) - de.rotation.y) * .1; de.position.y = Math.abs(Math.sin(t * 8)) * .02; }
         else de.position.y = 0;
         deBlock.splice(0, 4, de.position.x - .35, de.position.z - .35, de.position.x + .35, de.position.z + .35);
       }
@@ -614,7 +614,7 @@ const ROOMS = {
     box(1.3, .05, .14, ew, 0, .85, .05, easel);
     const canvas = frame(1.5, 1.0, imgTex("v3/tex/painting.jpg"), M({ color: 0x3a2a1a }), .04, .04); canvas.position.set(0, 1.4, .02); canvas.rotation.x = -.06; easel.add(canvas);
     const lbl = plane(.32, .1, M({ map: T.sign("R-07", "#e8e0cc", "#3a2a1a", 256, 80) }), easel); lbl.position.set(.62, .98, .09);
-    easel.position.set(0, 0, -2.4); g.add(easel); hs.easel = easel; obs.push([-.7, -3, .7, -2.1]);
+    easel.position.set(0, 0, -2.4); g.add(easel); hs.easel = easel; obs.push([-1.05, -3.1, 1.05, -1.95]);
     // 架上的紫外線燈管（發紫光）
     const tube = new THREE.Group(); const tb = cyl(.025, .025, .6, M({ color: 0x8a5cff, emissive: 0x7a3cff, emissiveIntensity: 2.2 }), 12, tube); tb.rotation.z = Math.PI / 2;
     tube.position.set(-.1, .9, -2.28); g.add(glinting(tube)); hs.uvtube = tube;
@@ -639,9 +639,9 @@ const ROOMS = {
     const toB = doorway("corridor", 1.3, 2.3, "← 器材室"); onWall(toB, room, "w", 1.8, 0, .01); g.add(toB); hs.toBasement = toB;
     // 燈光：畫架上方工作燈
     const work = spot(0xffd6a0, 40, [0, 3, -1.2], [0, 1.4, -2.4], .5, .5, true); g.add(work, work.target);
-    g.add(new THREE.HemisphereLight(0x3c4a52, 0x080706, .45));
+    g.add(new THREE.HemisphereLight(0x56646c, 0x14100c, 1.1), point(0xffe2b8, 6, [-2.6, 2.6, -.4], 6), point(0xc8d4e0, 5, [2.4, 2.6, 1.4], 6));
     ticks.push((t) => { uvGlow.intensity = 1.5 + Math.sin(t * 9) * .2; tb.material.emissiveIntensity = 2.2 + Math.sin(t * 9) * .3; });
-    return { room, group: g, hs, obs, ticks, fog: [0x090b0d, .06], spawn: { default: [-2.8, 1.8, -.75], basement: [-2.8, 1.8, -.75] } };
+    return { room, group: g, hs, obs, ticks, fog: [0x090b0d, .045], exposure: 3.4, spawn: { default: [-2.8, 1.8, -.75], basement: [-2.8, 1.8, -.75] } };
   },
 
   curator_office() {
@@ -670,23 +670,21 @@ const ROOMS = {
     const view = plane(1.8, 2.6, M({ map: imgTex("v3/tex/window_view.jpg"), emissive: 0xffffff, emissiveMap: imgTex("v3/tex/window_view.jpg"), emissiveIntensity: .55 }), win); view.position.y = 1.7;
     const sill = box(2.1, .08, .3, M({ map: T.wood("#2a1a10") }), 0, .38, .12, win);
     win.position.set(room.W / 2 - .02, 0, -.3); win.rotation.y = -Math.PI / 2; g.add(win); hs.window = win;
-    const rainGeo = new THREE.BufferGeometry(), rn = 220, rp = new Float32Array(rn * 6);
-    for (let i = 0; i < rn; i++) { const y = rnd(.5, 3), z = rnd(-1.1, .5); rp.set([3.42, y, z, 3.42, y - .12, z - .03], i * 6); }
-    rainGeo.setAttribute("position", new THREE.BufferAttribute(rp, 3));
-    const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0x9fb4c8, transparent: true, opacity: .35 })); g.add(rain);
+    // 雨：貼在玻璃上的捲動貼圖，只蓋窗格範圍，不會穿過窗台或室內
+    const rainTex = canvasTex("rain", 256, 256, (x, w, h) => { x.strokeStyle = "rgba(190,210,230,.55)"; x.lineWidth = 1.2; for (let i = 0; i < 90; i++) { const px = Math.random() * w, py = Math.random() * h, l = 10 + Math.random() * 18; x.beginPath(); x.moveTo(px, py); x.lineTo(px - l * .18, py + l); x.stroke(); } }, [2, 2]);
+    rainTex.wrapS = rainTex.wrapT = THREE.RepeatWrapping;
+    const rain = plane(1.62, 1.55, new THREE.MeshBasicMaterial({ map: rainTex, transparent: true, opacity: .5, depthWrite: false }), win); rain.position.set(0, 1.27, .012);
     const sky = point(0xb8cdf0, 0, [2.6, 2, -.3], 8); g.add(sky);
     // 出口：西牆門回展廳
     const toG = doorway("corridor", 1.2, 2.3, "← B 展廳"); onWall(toG, room, "w", 1.6, 0, .01); g.add(toG); hs.toGallery = toG;
     g.add(new THREE.HemisphereLight(0x3a4c58, 0x0a0806, .45), point(0x8fa8c8, 3, [2.8, 1.8, -.3], 5));
     let nextBolt = 8, bolt = 0;
     ticks.push((t, dt) => {
-      const a = rainGeo.attributes.position.array;
-      for (let i = 0; i < rn; i++) { a[i * 6 + 1] -= dt * 5; a[i * 6 + 4] -= dt * 5; if (a[i * 6 + 4] < .4) { a[i * 6 + 1] += 2.6; a[i * 6 + 4] += 2.6; } }
-      rainGeo.attributes.position.needsUpdate = true;
+      rainTex.offset.y = (t * 1.6) % 1; rainTex.offset.x = (t * .29) % 1;
       if (t > nextBolt) { bolt = 1; nextBolt = t + rnd(9, 20); }
       bolt *= .9; sky.intensity = bolt * 60; view.material.emissiveIntensity = .55 + bolt * 1.6;
     });
-    return { room, group: g, hs, obs, ticks, fog: [0x090c0e, .05], spawn: { default: [-2.6, 1.6, -.9], gallery: [-2.6, 1.6, -.9] } };
+    return { room, group: g, hs, obs, ticks, fog: [0x090c0e, .05], exposure: 1.7, spawn: { default: [-2.6, 1.6, -.9], gallery: [-2.6, 1.6, -.9] } };
   },
 };
 
@@ -819,6 +817,7 @@ function moveStick(e) {
 const fxBase = { ...fx };
 let cine = null;           // 目前的運鏡：{ from, to, t0, dur, ease, resolve }
 let shake = 0, stepAcc = 0, ghostWas = 0;
+const view = { x: 0, z: 0, yaw: 0, pitch: 0, bob: 0, phase: 0, snap: true }; // 鏡頭平滑：避免滑鼠事件、碰撞推擠造成畫面抖動
 const ease = { inOut: (t) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, out: (t) => 1 - Math.pow(1 - t, 3), in: (t) => t * t * t };
 const pose = () => ({ x: player.x, z: player.z, y: player.eye, yaw: player.yaw, pitch: player.pitch, fov: camera.fov });
 function runCine(from, to, dur, e = ease.inOut) { return new Promise((resolve) => { cine = { from, to, t0: performance.now(), dur, e, resolve }; }); }
@@ -826,7 +825,7 @@ function lerpAngle(a, b, t) { const d = Math.atan2(Math.sin(b - a), Math.cos(b -
 function applyCine() {
   if (!cine) return false;
   const k = Math.min(1, (performance.now() - cine.t0) / cine.dur), t = cine.e(k), f = cine.from, g = cine.to;
-  camera.position.set(f.x + (g.x - f.x) * t, f.y + (g.y - f.y) * t + (g.bob ? Math.sin(k * Math.PI * 5) * .04 : 0), f.z + (g.z - f.z) * t);
+  camera.position.set(f.x + (g.x - f.x) * t, f.y + (g.y - f.y) * t + (g.bob ? Math.sin(k * Math.PI * 4) * .012 : 0), f.z + (g.z - f.z) * t);
   camera.rotation.set(f.pitch + (g.pitch - f.pitch) * t, lerpAngle(f.yaw, g.yaw, t), (g.roll || 0) * Math.sin(k * Math.PI), "YXZ");
   camera.fov = f.fov + (g.fov - f.fov) * t; camera.updateProjectionMatrix();
   if (k >= 1) { const r = cine.resolve; cine = null; camera.fov = baseFov(); camera.updateProjectionMatrix(); r(); }
@@ -896,7 +895,7 @@ function ghostEvent(a) {
   if (roomId !== "gallery") return;
   if (a > 0 && ghostWas === 0) window.dispatchEvent(new Event("world-ghost"));
   ghostWas = a;
-  fx.red = a * .3; fx.ca = fxBase.ca + a * .005; fx.grain = fxBase.grain + a * .02;
+  fx.red = a * .3; fx.ca = fxBase.ca + a * .002; fx.grain = fxBase.grain + a * .006;
   shake = Math.max(shake, a * .006);
 }
 // 手電筒：選了手電筒或紫外線燈時，房間變暗，光束跟著視線
@@ -908,7 +907,7 @@ function updateTorch(dt) {
   torchLevel += (want - torchLevel) * Math.min(1, dt * 5);
   torch.color.setHex(sel === "uvlight" ? 0x9a6cff : 0xfff0d8);
   torch.intensity = torchLevel * 40 * (1 + Math.sin(performance.now() * .03) * .03);
-  fx.exposure = fxBase.exposure * (1 - torchLevel * .45);
+  fx.exposure = fxBase.exposure * (1 - torchLevel * .15);
 }
 const titleCard = document.createElement("div"); titleCard.className = "cine-title"; stage.append(titleCard);
 const bars = document.createElement("div"); bars.className = "letterbox"; bars.innerHTML = "<i></i><i></i>"; stage.append(bars);
@@ -946,13 +945,20 @@ function frame_(t) {
     [player.x, player.z] = collide(player.x + mx, player.z + mz);
     if (autoWalk && Math.hypot(player.x - before[0], player.z - before[1]) < 1e-4) { const then = autoWalk.then; autoWalk = null; then && then(); } // 被擋住就停在原地
   }
-  const bob = (mx || mz) && !reduced ? Math.sin(time * 9) * .025 : 0;
+  const moved = Math.hypot(mx, mz);
+  view.bob += (((moved && !reduced) ? 1 : 0) - view.bob) * Math.min(1, dt * 6); // 晃動幅度淡入淡出，不會突然跳
+  view.phase += moved * 4.2; // 依走過的距離推進步伐，不看時鐘
+  const bob = Math.sin(view.phase) * .01 * view.bob;
   if (mx || mz) { stepAcc += Math.hypot(mx, mz); if (stepAcc > .75) { stepAcc = 0; window.dispatchEvent(new Event("world-step")); } }
   if (!applyCine()) {
-    camera.position.set(player.x, player.eye + bob, player.z);
-    camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
-  }
-  if (shake > .0005) { camera.position.x += rnd(-shake, shake); camera.position.y += rnd(-shake, shake); camera.rotation.z += rnd(-shake, shake) * 2; shake *= .9; }
+    if (view.snap) { Object.assign(view, { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, snap: false }); }
+    const kp = 1 - Math.exp(-dt * 22), kr = 1 - Math.exp(-dt * 26);
+    view.x += (player.x - view.x) * kp; view.z += (player.z - view.z) * kp;
+    view.yaw = lerpAngle(view.yaw, player.yaw, kr); view.pitch += (player.pitch - view.pitch) * kr;
+    camera.position.set(view.x, player.eye + bob, view.z);
+    camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
+  } else view.snap = true;
+  if (shake > .0005) { camera.position.y += Math.sin(time * 31) * shake; camera.rotation.z += Math.sin(time * 23) * shake; shake *= Math.exp(-dt * 6); }
   updateFlyers(dt); updateTorch(dt);
   for (const fn of current.ticks) fn(time, dt);
   for (const o of active.keys()) if (o.userData.glint) { const g = o.userData.glint; const s = .26 + Math.sin(time * 3 + o.id) * .08; g.scale.set(s, s, 1); g.material.opacity = .6 + Math.sin(time * 3 + o.id) * .35; }
@@ -976,12 +982,12 @@ window.WORLD = {
     if (roomId !== id) {
       if (current) scene.remove(current.group);
       current = r; roomId = id; scene.add(r.group);
-      scene.fog = new THREE.FogExp2(r.fog[0], r.fog[1]); scene.background = new THREE.Color(r.fog[0]);
+      scene.fog = new THREE.FogExp2(r.fog[0], r.fog[1]); fxBase.exposure = fx.exposure = r.exposure || 2.7; // 每個房間各自的亮度 scene.background = new THREE.Color(r.fog[0]);
       // 第一次進房間時，把房間本身拍成環景當反射圖：大理石地板、玻璃、黃銅就會映出燈光與畫作
       if (!r.env) { const fog = scene.fog; scene.fog = null; r.env = pmrem.fromScene(scene, .03, .1, 40).texture; scene.fog = fog; }
       scene.environment = r.env; scene.environmentIntensity = .9;
       const sp = r.spawn[from] || r.spawn.default;
-      Object.assign(player, { x: sp[0], z: sp[1], yaw: sp[2] ?? 0, pitch: -.05 });
+      Object.assign(player, { x: sp[0], z: sp[1], yaw: sp[2] ?? 0, pitch: -.05 }); view.snap = true;
       autoWalk = null; setHover(null); label.classList.add("hidden");
       help.classList.remove("fade"); void help.offsetWidth; help.classList.add("fade");
     }
@@ -998,7 +1004,7 @@ window.WORLD = {
     get player() { return { ...player }; }, get room() { return roomId; }, get walking() { return autoWalk && { x: autoWalk.x, z: autoWalk.z }; }, get busy() { return busy; },
     screenOf(hid) { const o = current?.hs[hid]; if (!o) return null; const p = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).project(camera), r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, front: p.z < 1 }; },
     activate(hid) { const o = current?.hs[hid]; if (o && active.has(o)) { lastActivated = o; active.get(o).act(); return true; } return false; },
-    teleport(x, z, yaw = player.yaw, pitch = player.pitch) { Object.assign(player, { x, z, yaw, pitch }); },
+    teleport(x, z, yaw = player.yaw, pitch = player.pitch) { Object.assign(player, { x, z, yaw, pitch }); view.snap = true; },
     render() { frame_(); },
   },
 };
