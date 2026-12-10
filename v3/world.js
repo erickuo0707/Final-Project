@@ -541,7 +541,7 @@ const PROPS = {
     box(1.4, .78, .6, wood, 0, .39, 0, clerk); box(.4, .25, .3, pm("blk", { color: 0x141414 }), -.3, .9, 0, clerk); prop.chair(g, 2.75, -2.6, Math.PI - .3);
     ob(r, 1.8, -3.6, 3.4, -2.8);
     // 桌上的水壺、檯燈
-    for (const x of [-2.6, 2.6]) { const jug = cyl(.06, .07, .22, M({ color: 0xbfd8e8, transparent: true, opacity: .55, roughness: .1 }), 12, g); jug.position.set(x + .7, .95, 1.1); prop.chair(g, x - .4, 1.8, Math.PI); prop.chair(g, x + .4, 1.8, Math.PI); }
+    for (const x of [-2.6, 2.6]) { const jug = cyl(.06, .07, .22, M({ color: 0xbfd8e8, transparent: true, opacity: .55, roughness: .1 }), 12, g); jug.position.set(x + .7, .95, 1.1); if (x < 0) { prop.chair(g, x - .4, 1.8, Math.PI); prop.chair(g, x + .4, 1.8, Math.PI); } } // 檢方席後面站著檢察官，不放椅子
     prop.plant(g, -5.5, 6.4); prop.plant(g, 5.5, 6.4); ob(r, -5.9, 6, -5.1, 6.8); ob(r, 5.1, 6, 5.9, 6.8);
   },
 };
