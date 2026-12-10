@@ -52,7 +52,7 @@ module.exports = async function handler(req, res) {
 
   if (req.method === "GET") {
     return res.status(200).json({
-      apiEnabled: Boolean((process.env.GEMINI_API_KEY || "").trim()),
+      apiEnabled: Boolean((process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY_2 || "").trim()),
       model: MODEL_NAME,
       maxCallsPerSession: MAX_AI_CALLS_PER_SESSION,
     });
@@ -62,7 +62,7 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY_2 || "").trim();
   if (!apiKey) {
     return res.status(200).json({ reply: null, status: "no_api_key", attempted: false });
   }
