@@ -1005,6 +1005,7 @@ const player = { x: 0, z: 0, yaw: 0, pitch: -.05, eye: 1.6, vx: 0, vz: 0 };
 let current = null, roomId = null, built = {}, active = new Map(), hovered = null, busy = false, autoWalk = null, onDone = null, lastActivated = null;
 const keys = new Set();
 const label = document.createElement("div"); label.className = "world-label hidden"; stage.append(label);
+const reticle = document.createElement("div"); reticle.className = "reticle"; stage.append(reticle); // 畫面中央的準星：滑到可互動物件時會變成圓環
 const joy = document.createElement("div"); joy.className = "joystick" + (coarse ? "" : " hidden"); joy.innerHTML = "<i></i>"; stage.append(joy);
 const help = document.createElement("div"); help.className = "world-help";
 help.textContent = coarse ? "拖曳轉頭・左下搖桿移動・點物件調查" : "拖曳轉頭・WASD／方向鍵移動・點地板走過去・點物件調查";
@@ -1029,6 +1030,7 @@ function setHover(obj) {
   hovered = obj;
   if (obj) tint(obj, 1);
   renderer.domElement.style.cursor = obj ? "pointer" : "grab";
+  reticle.classList.toggle("on", !!obj);
 }
 function tint(obj, on) {
   obj.traverse((m) => {

@@ -140,3 +140,60 @@ body.court-open .top-bar, body.court-open .inventory, body.court-open .world-lab
 .newspaper .pro-actions { position: static; display: flex; justify-content: center; margin-top: 12px; }
 .newspaper .ghost-btn { color: #2a2016; border-color: #8a7a62; background: transparent; }
 .newspaper .ghost-btn:hover { background: rgba(0,0,0,.06); }
+
+/* ================= 介面精修（3D 版） =================
+   色票：墨黑 #0d0a08、黃銅金 #c9a35a、血紅 #a3262b、舊紙 #efe6d2 */
+:root { --gold: #c9a35a; --gold-soft: rgba(201, 163, 90, .45); --ink-deep: #0d0a08; --glass: rgba(14, 10, 8, .62); }
+/* 上方工具列：毛玻璃膠囊按鈕＋線條圖示 */
+.top-bar { top: 14px; left: 14px; gap: 6px; padding: 5px; background: var(--glass); border: 1px solid var(--gold-soft); border-radius: 999px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+.top-bar .icon-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 0; border-radius: 999px; background: transparent; color: #eadfcb; font: 600 14px/1 system-ui, "Noto Sans TC", sans-serif; letter-spacing: .12em; transition: background .2s, color .2s; }
+.top-bar .icon-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.top-bar .icon-btn:hover, .top-bar .icon-btn:focus-visible { background: rgba(201, 163, 90, .16); color: #fff3dc; }
+.top-bar #file-count { padding: 2px 7px; border-radius: 10px; background: rgba(201, 163, 90, .2); color: var(--gold); font-size: 12px; letter-spacing: 0; }
+.top-bar .court-btn { background: linear-gradient(180deg, #b52e33, #7d161b) !important; color: #fff !important; box-shadow: 0 0 16px rgba(181, 46, 51, .55); animation: court-pulse 2.4s ease-in-out infinite; }
+@keyframes court-pulse { 50% { box-shadow: 0 0 26px rgba(181, 46, 51, .85); } }
+.top-bar .icon-btn.off { opacity: .5; text-decoration: none; }
+.top-bar .icon-btn.off svg path { stroke-dasharray: 2 2; }
+@media (max-width: 700px) { .top-bar .icon-btn span:not(#file-count) { display: none; } .top-bar .icon-btn { padding: 8px 10px; } }
+/* 房名：右上角的金框名牌 */
+.stage-3d .scene-title { top: 14px; right: 14px; padding: 8px 16px; background: var(--glass); border: 1px solid var(--gold-soft); border-radius: 4px; color: #f1e4cf; letter-spacing: .3em; backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+/* 道具欄：浮在畫面底部的玻璃托盤 */
+.inventory { background: linear-gradient(180deg, transparent, rgba(8, 6, 5, .85) 45%); border-top: 0; }
+.slots { gap: 10px; padding: 8px 12px; background: var(--glass); border: 1px solid var(--gold-soft); border-radius: 14px; backdrop-filter: blur(8px); box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+.slot { width: 64px; height: 64px; border-radius: 10px; border: 1px solid rgba(201, 163, 90, .35); background: radial-gradient(circle at 50% 35%, #2a1f19, #110b09); transition: transform .18s, box-shadow .18s, border-color .18s; }
+.slot:not(.empty):hover { transform: translateY(-3px); border-color: var(--gold); }
+.slot.selected { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(201, 163, 90, .35), 0 0 22px rgba(201, 163, 90, .45); transform: translateY(-5px); }
+.slot.empty { opacity: .35; }
+/* 準星 */
+.reticle { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255, 244, 220, .7); box-shadow: 0 0 4px rgba(0,0,0,.8); pointer-events: none; z-index: 3; transition: all .18s; }
+.reticle.on { width: 26px; height: 26px; margin: -13px 0 0 -13px; background: transparent; border: 2px solid var(--gold); box-shadow: 0 0 12px rgba(201, 163, 90, .6); }
+.stage.cinematic .reticle, body.in-cutscene .reticle, body.court-open .reticle { opacity: 0; }
+@media (pointer: coarse) { .reticle { display: none; } }
+/* 視窗：深色卷宗紙＋金色細框與四角飾 */
+.overlay { background: rgba(4, 3, 2, .6); backdrop-filter: blur(4px); }
+.overlay-box:not(.full) { background: linear-gradient(165deg, #1f1712 0%, #120d0a 60%, #0d0907 100%); border: 1px solid var(--gold-soft); border-radius: 6px; box-shadow: 0 24px 60px rgba(0,0,0,.65), inset 0 0 0 1px rgba(255,255,255,.03); }
+.overlay-box:not(.full)::before, .overlay-box:not(.full)::after { content: ""; position: absolute; width: 22px; height: 22px; border: 2px solid var(--gold); pointer-events: none; opacity: .8; }
+.overlay-box:not(.full)::before { top: 7px; left: 7px; border-right: 0; border-bottom: 0; }
+.overlay-box:not(.full)::after { bottom: 7px; right: 7px; border-left: 0; border-top: 0; }
+.overlay-box .red-title, .file h2, .map h2 { font-family: "Noto Serif TC", "PMingLiU", serif; letter-spacing: .18em; color: #f3e6cf; }
+.overlay-box .ghost-btn { border-color: var(--gold-soft); color: #eadfcb; border-radius: 4px; }
+.overlay-box .ghost-btn:hover { background: rgba(201, 163, 90, .14); border-color: var(--gold); }
+.overlay-box .red-btn { border-radius: 4px; background: linear-gradient(180deg, #b52e33, #7d161b); box-shadow: 0 4px 14px rgba(125, 22, 27, .45); }
+/* 卷宗：每項證物附縮圖 */
+.file-list button { grid-template-columns: auto 64px minmax(0,1fr) auto !important; gap: 14px !important; padding: 10px 8px !important; border-radius: 6px; transition: background .15s; }
+.file-list .ev-id { font: 700 13px system-ui, sans-serif; color: var(--gold); letter-spacing: .05em; }
+.file-list .ev-thumb { width: 64px; height: 44px; object-fit: cover; border-radius: 3px; border: 1px solid rgba(201, 163, 90, .35); filter: saturate(.85); }
+.file-list button:hover .ev-thumb { filter: none; border-color: var(--gold); }
+/* 路人對話：左邊全身立繪、右邊對話泡泡 */
+.npc-talk { position: relative; padding-left: 200px; min-height: 380px; }
+.npc-talk .npc-full { position: absolute; left: -10px; bottom: -26px; height: 440px; max-height: 70vh; object-fit: contain; filter: drop-shadow(0 10px 18px rgba(0,0,0,.7)); pointer-events: none; }
+.npc-talk .npc-head .npc-face { display: none; }
+.npc-talk .npc-log { display: flex; flex-direction: column; gap: 8px; }
+.npc-talk .npc-line { max-width: 85%; padding: 8px 12px; border-radius: 12px; line-height: 1.6; }
+.npc-talk .npc-line.assistant { align-self: flex-start; background: rgba(239, 230, 210, .92); color: #2a2016; border-bottom-left-radius: 3px; }
+.npc-talk .npc-line.user { align-self: flex-end; background: rgba(163, 38, 43, .85); color: #fff; border-bottom-right-radius: 3px; }
+@media (max-width: 700px) { .npc-talk { padding-left: 0; } .npc-talk .npc-full { display: none; } .npc-talk .npc-head .npc-face { display: block; } }
+/* 法庭介面配色統一 */
+.court2.court-3d .court-side, .court2.court-3d .vn-dialog { border-radius: 8px; border-color: var(--gold-soft); }
+.court2.court-3d .court-top { background: linear-gradient(180deg, rgba(10,7,5,.9), rgba(10,7,5,.7)); border-bottom-color: var(--gold-soft); }
+.court2.court-3d .court-tab.on { border-bottom-color: var(--gold) !important; }

@@ -1209,7 +1209,7 @@
   // ---------------- 卷宗、地圖、提示 ----------------
   function openFile(view = "evidence") {
     const list = GD.EVIDENCE.filter((e) => hasEv(e.id)).map((e) =>
-      `<li><button data-ev="${e.id}"><span>${e.id}</span><span><b>${e.title}</b><small>${e.time_hint}</small></span><span aria-hidden="true">›</span></button></li>`).join("");
+      `<li><button data-ev="${e.id}"><span class="ev-id">${e.id}</span><img class="ev-thumb" src="${asset(e.image)}" alt="" loading="lazy"/><span><b>${e.title}</b><small>${e.time_hint}</small></span><span aria-hidden="true">›</span></button></li>`).join("");
     const timeline = GD.CASE_TIMELINE.filter((entry) => entry.evidence === null || hasEv(entry.evidence))
       .map((entry) => `<li><b>${entry.time}</b><div>${entry.event}<small>${entry.detail}</small></div></li>`).join("");
     openOverlay(`<section class="file" aria-labelledby="file-heading">
@@ -1365,6 +1365,7 @@
       .map((m) => `<p class="npc-line ${m.role}">${m.role === "user" ? "你" : n.name}：${escapeHtml(m.text)}</p>`).join("");
     const quick = n.quick.filter((x) => !x.need || x.need()).map((x, i) => `<button class="quick npc-quick" data-nq="${n.quick.indexOf(x)}" ${npcPending ? "disabled" : ""}>${escapeHtml(x.q)}</button>`).join("");
     openOverlay(`<div class="npc-talk">
+      <img class="npc-full" src="${asset(`assets/v2/${n.portrait}_full.png`)}" alt="" onerror="this.remove()"/>
       <div class="npc-head"><div class="npc-face">${face}</div><div><h2 class="red-title">${n.name}</h2><p class="kicker">${n.role}</p></div></div>
       <div class="npc-log" id="npc-log">${lines}${npcPending ? `<p class="npc-line assistant waiting">${n.name}正在想……</p>` : ""}</div>
       <div class="npc-quicks">${quick}</div>
