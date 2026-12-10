@@ -681,14 +681,14 @@ const ROOMS = {
     const sky = point(0xb8cdf0, 0, [2.6, 2, -.3], 8); g.add(sky);
     // 出口：西牆門回展廳
     const toG = doorway("corridor", 1.2, 2.3, "← B 展廳"); onWall(toG, room, "w", 1.6, 0, .01); g.add(toG); hs.toGallery = toG;
-    g.add(new THREE.HemisphereLight(0x3a4c58, 0x0a0806, .45), point(0x8fa8c8, 3, [2.8, 1.8, -.3], 5));
+    g.add(new THREE.HemisphereLight(0x5a6670, 0x16110c, 1.0), point(0x8fa8c8, 5, [2.8, 1.8, -.3], 6), point(0xffd9a8, 7, [-1.8, 2.7, 1.2], 7), point(0xffe6c4, 4, [0.6, 2.8, -2.2], 5));
     let nextBolt = 8, bolt = 0;
     ticks.push((t, dt) => {
       rainTex.offset.y = (t * 1.6) % 1; rainTex.offset.x = (t * .29) % 1;
       if (t > nextBolt) { bolt = 1; nextBolt = t + rnd(9, 20); }
       bolt *= .9; sky.intensity = bolt * 60; view.material.emissiveIntensity = .55 + bolt * 1.6;
     });
-    return { room, group: g, hs, obs, ticks, fog: [0x090c0e, .05], exposure: 1.7, spawn: { default: [-2.6, 1.6, -.9], gallery: [-2.6, 1.6, -.9] } };
+    return { room, group: g, hs, obs, ticks, fog: [0x090c0e, .04], exposure: 2.6, spawn: { default: [-2.6, 1.6, -.9], gallery: [-2.6, 1.6, -.9] } };
   },
 };
 
