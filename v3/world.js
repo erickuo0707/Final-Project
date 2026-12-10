@@ -635,7 +635,9 @@ const ROOMS = {
     for (let i = 0; i < 6; i++) { const b = cyl(.006, .006, .3, M({ color: 0x8a6a3a }), 5, bench); b.position.set(.25, 1.05, .6 + i * .04); b.rotation.z = .2; }
     bench.position.set(-3.2, 0, -1); g.add(bench); hs.bench = bench; obs.push([-3.75, -2.15, -2.65, .15]);
     // 靠牆的空畫框（裝飾）
-    for (let i = 0; i < 4; i++) { const f = frame(.8 + i * .1, 1 + i * .08, T.plaster("#1c1f22", false), M({ color: 0x4a4236 }), .04, .06); f.position.set(3.6 - i * .05, .6, 1.8 - i * .45); f.rotation.set(-.15, -Math.PI / 2, 0); g.add(f); }
+    // 靠牆待修的畫布：背面朝外，看得到麻布與木框的十字撐條
+    const linen = T.plaster("#7d6f58", false), bar = M({ map: T.wood("#6a4a2a"), roughness: .8 });
+    for (let i = 0; i < 4; i++) { const w = .8 + i * .1, h = 1 + i * .08, f = frame(w, h, linen, bar, .04, .06); box(w, .05, .03, bar, 0, 0, .03, f); box(.05, h, .03, bar, 0, 0, .03, f); f.position.set(3.6 - i * .05, .6, 1.8 - i * .45); f.rotation.set(-.15, -Math.PI / 2, 0); g.add(f); }
     obs.push([3.2, .2, 4, 2.4]);
     // 出口：西牆門回器材室
     const toB = doorway("corridor", 1.3, 2.3, "← 器材室"); onWall(toB, room, "w", 1.8, 0, .01); g.add(toB); hs.toBasement = toB;
