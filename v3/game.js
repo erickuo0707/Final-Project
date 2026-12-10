@@ -1219,11 +1219,11 @@
       <header class="patrol-header"><h2 id="patrol-heading">夜班巡邏平面圖</h2>${closeBtn()}</header>
       <div class="patrol-layout">
         <div class="patrol-plan">
-          <div class="pm-canvas">
+          <div class="pm-canvas"><div class="pm-zoom">
             <img src="${asset("assets/v2/closeup_patrol_map.png")}" alt="由上到下依序是二樓、一樓和地下一樓。紅色虛線標出巡邏路線。">
             <span class="patrol-highlight" aria-hidden="true" style="top:${floors[0].top}%;height:${H}%"></span>
             <div class="pm-labels" aria-hidden="true">${labels}</div>
-          </div>
+          </div></div>
         </div>
         <div class="patrol-notes">
           <div class="patrol-floors" role="group" aria-label="選擇樓層">

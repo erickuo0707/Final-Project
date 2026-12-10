@@ -233,3 +233,30 @@ body.court-open .top-bar, body.court-open .inventory, body.court-open .world-lab
 .pm2 .pm-dim.on { opacity: 0; }
 .pm2 .pm-floor { left: 6.6%; z-index: 2; }
 .pm2 .pm-room { z-index: 2; }
+
+/* 放大：視窗、文字與巡邏平面圖（小螢幕也看得清楚） */
+.overlay-box { width: min(94vw, 900px); max-height: 94vh; max-height: 94dvh; font-size: 16px; }
+.overlay-box.wide { width: min(96vw, 1240px); }
+.overlay-box.small { width: min(92vw, 560px); }
+.overlay-box p, .overlay-box li { font-size: 16px; }
+.file-list b { font-size: 16px; } .file-list small { font-size: 14px; }
+.file-list .ev-thumb { width: 84px; height: 56px; }
+.file-list button { grid-template-columns: auto 84px minmax(0,1fr) auto !important; }
+.top-bar .icon-btn { font-size: 15px; padding: 9px 16px; } .top-bar .icon-btn svg { width: 19px; height: 19px; }
+.stage-3d .scene-title { font-size: 15px; padding: 9px 18px; }
+.slot { width: 70px; height: 70px; }
+/* 巡邏圖：圖片盡量撐滿，並裁掉四周的深色留白 */
+.overlay-box.patrol-overlay { padding: 18px 22px; }
+.pm2 .patrol-layout { grid-template-columns: minmax(0, 1fr) minmax(220px, 270px); gap: 18px; }
+.pm2 .patrol-plan { padding: 0; }
+.pm2 .pm-canvas { width: 100%; max-width: none; }
+.pm2 .pm-zoom { position: relative; transform: scale(1.15); transform-origin: 50% 50%; }
+.pm2 .pm-canvas img { width: 100%; max-height: none; height: auto; }
+.pm2 .pm-floor { left: 9%; font-size: 14px; padding: 4px 8px; }
+.pm2 .pm-room { font-size: 14px; padding: 3px 9px; }
+.pm2 .pm-room i { font-size: 12px; }
+.pm2 .patrol-floors button { min-height: 52px; font-size: 16px; padding: 8px 12px; }
+.pm2 .patrol-floors button b { font-size: 15px; } .pm2 .patrol-floors button span { font-size: 15px; width: 28px; }
+.pm2 .patrol-detail { font-size: 17px; line-height: 1.7; padding: 12px 14px; }
+.pm2 .pm-legend { font-size: 15px; }
+@media (max-width: 760px) { .pm2 .patrol-layout { grid-template-columns: 1fr; } .pm2 .pm-room { font-size: 11px; } .pm2 .pm-floor { font-size: 11px; } }
