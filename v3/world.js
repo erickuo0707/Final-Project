@@ -369,6 +369,157 @@ function person(look) {
   return g;
 }
 
+// ---------------------------------------------------------------- 場景擺設（純裝飾，不能互動；會擋路的有加碰撞）
+const PM = {};
+const pm = (key, opts) => PM[key] || (PM[key] = M(opts));
+function grp(g, x, z, ry = 0, y = 0) { const o = new THREE.Group(); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o; }
+const prop = {
+  plant(g, x, z, s = 1) {
+    const o = grp(g, x, z); o.scale.setScalar(s);
+    cyl(.22, .16, .4, pm("pot", { color: 0x5a3a2a, roughness: .8 }), 14, o).position.y = .2;
+    cyl(.2, .2, .03, pm("soil", { color: 0x1a120c }), 14, o).position.y = .39;
+    const leaf = pm("leaf", { color: 0x2a4a2a, roughness: .7 });
+    for (let i = 0; i < 9; i++) { const l = new THREE.Mesh(new THREE.ConeGeometry(.07, .7 + (i % 3) * .2, 5), leaf); const a = i * 2.4; l.position.set(Math.cos(a) * .08, .72 + (i % 3) * .1, Math.sin(a) * .08); l.rotation.set(Math.sin(a) * .5, 0, Math.cos(a) * .5); l.castShadow = true; o.add(l); }
+    return o;
+  },
+  chair(g, x, z, ry = 0, mat = pm("chairwood", { map: T.wood("#4a2c1a"), roughness: .6 })) {
+    const o = grp(g, x, z, ry);
+    box(.46, .05, .44, mat, 0, .46, 0, o); box(.46, .5, .05, mat, 0, .72, -.2, o);
+    for (const [a, b] of [[-.2, -.18], [.2, -.18], [-.2, .18], [.2, .18]]) box(.04, .46, .04, mat, a, .23, b, o);
+    return o;
+  },
+  officeChair(g, x, z, ry = 0) {
+    const o = grp(g, x, z, ry), blk = pm("blk", { color: 0x141414, roughness: .6 }), met = pm("chrome", { color: 0x888888, metalness: .8, roughness: .3 });
+    box(.5, .08, .48, blk, 0, .48, 0, o); box(.48, .55, .07, blk, 0, .8, -.22, o);
+    cyl(.025, .025, .4, met, 8, o).position.y = .26;
+    for (let i = 0; i < 5; i++) { const a = i * TAU / 5, leg = box(.3, .03, .04, met, Math.cos(a) * .15, .05, Math.sin(a) * .15, o); leg.rotation.y = -a; }
+    return o;
+  },
+  cabinet(g, x, z, ry = 0, w = .5, h = 1.3, d = .6, color = 0x4a4f55) {
+    const o = grp(g, x, z, ry), m = pm("cab" + color, { color, metalness: .5, roughness: .45 }), dark = pm("cabline", { color: 0x15171a });
+    box(w, h, d, m, 0, h / 2, 0, o);
+    const n = Math.max(2, Math.round(h / .33));
+    for (let i = 0; i < n; i++) { const y = (i + .5) * h / n; box(w * .92, .012, .01, dark, 0, y + h / n / 2 - .01, d / 2 + .005, o); box(.14, .025, .03, pm("chrome", { color: 0x888888, metalness: .8, roughness: .3 }), 0, y + .05, d / 2 + .015, o); }
+    return o;
+  },
+  crate(g, x, z, s = .6, ry = 0, y = 0) { const o = grp(g, x, z, ry, y); box(s, s, s, pm("crate", { map: T.wood("#7a5a34"), roughness: .85 }), 0, s / 2, 0, o); box(s * 1.02, .05, s * 1.02, pm("crateband", { color: 0x4a3420 }), 0, s * .8, 0, o); return o; },
+  carton(g, x, z, w = .5, h = .4, d = .4, ry = 0, y = 0) { const o = grp(g, x, z, ry, y); box(w, h, d, pm("carton", { color: 0x9a7a52, roughness: .95 }), 0, h / 2, 0, o); box(w * 1.01, .02, .08, pm("tape", { color: 0xb8a070, roughness: .6 }), 0, h + .005, 0, o); return o; },
+  barrel(g, x, z, color = 0x2a4a6a) { const o = grp(g, x, z); const m = pm("barrel" + color, { color, metalness: .4, roughness: .5 }); cyl(.3, .3, .9, m, 18, o).position.y = .45; for (const y of [.2, .7]) cyl(.31, .31, .04, pm("ring", { color: 0x222222, metalness: .6 }), 18, o).position.y = y; return o; },
+  stanchion(g, x, z) { const o = grp(g, x, z), b = pm("brass2", { map: T.brass(), metalness: .85, roughness: .3 }); cyl(.15, .17, .04, b, 16, o).position.y = .02; cyl(.025, .025, .95, b, 10, o).position.y = .5; const k = new THREE.Mesh(new THREE.SphereGeometry(.045, 10, 8), b); k.position.y = .99; o.add(k); return o; },
+  rope(g, a, b, y = .9) { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); const r = cyl(.02, .02, L, pm("rope", { color: 0x7a1414, roughness: .8 }), 8, g); r.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2); r.rotation.order = "YXZ"; r.rotation.y = Math.atan2(dx, dz); r.rotation.x = Math.PI / 2; return r; },
+  extinguisher(g, x, y, z, ry = 0) { const o = grp(g, x, z, ry, y); cyl(.08, .08, .5, pm("red", { color: 0xb01818, roughness: .4 }), 14, o).position.y = .25; cyl(.03, .04, .08, pm("blk", { color: 0x141414 }), 8, o).position.y = .54; const h = box(.18, .03, .03, pm("blk", { color: 0x141414 }), .06, .58, 0, o); box(.2, .26, .01, pm("extsign", { map: T.sign("滅火器", "#b01818", "#ffffff", 256, 256) }), 0, .9, -.07, o); return o; },
+  sign(g, text, x, y, z, ry = 0, w = .6, h = .2, bg = "#0a3a1a", fg = "#7dff9a") { const s = plane(w, h, M({ map: T.sign(text, bg, fg, 512, 160), emissive: 0xffffff, emissiveMap: T.sign(text, bg, fg, 512, 160), emissiveIntensity: .6 }), g); s.position.set(x, y, z); s.rotation.y = ry; return s; },
+  clock(g, x, y, z, ry = 0) {
+    const o = grp(g, x, z, ry, y), face = new THREE.Mesh(new THREE.CircleGeometry(.22, 32), pm("clockface", { color: 0xe8e0cc, roughness: .6 })); face.position.z = .02; o.add(face);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(.22, .025, 8, 32), pm("blk", { color: 0x141414 })); o.add(rim);
+    const hand = (len, a, w) => { const m = box(w, len, .005, pm("blk", { color: 0x141414 }), Math.sin(a) * len / 2, Math.cos(a) * len / 2, .03, o); m.rotation.z = -a; };
+    hand(.13, -1.2, .015); hand(.18, 2.4, .01); // 指著 18:4x
+    return o;
+  },
+  cone(g, x, z) { const o = grp(g, x, z); box(.36, .03, .36, pm("coneb", { color: 0x111111 }), 0, .015, 0, o); const c = new THREE.Mesh(new THREE.ConeGeometry(.15, .55, 14), pm("cone", { color: 0xe86a14, roughness: .5 })); c.position.y = .3; c.castShadow = true; o.add(c); cyl(.1, .115, .07, pm("conew", { color: 0xeeeeee }), 14, o).position.y = .33; return o; },
+  pallet(g, x, z, ry = 0) { const o = grp(g, x, z, ry), m = pm("pallet", { map: T.wood("#8a6a40"), roughness: .9 }); for (let i = 0; i < 5; i++) box(1.2, .03, .14, m, 0, .13, -.4 + i * .2, o); for (const zz of [-.45, 0, .45]) box(1.2, .1, .1, m, 0, .05, zz, o); return o; },
+  shelf(g, x, z, ry = 0, w = 1.8, h = 2, d = .45, seed = 1) {
+    const o = grp(g, x, z, ry), met = pm("shelfmet", { color: 0x5a5f64, metalness: .6, roughness: .5 });
+    for (const sx of [-w / 2, w / 2]) for (const sz of [-d / 2, d / 2]) box(.04, h, .04, met, sx, h / 2, sz, o);
+    for (let i = 0; i < 4; i++) {
+      const y = .1 + i * (h - .2) / 3; box(w, .03, d, met, 0, y, 0, o);
+      let cx = -w / 2 + .1;
+      while (cx < w / 2 - .3) { const bw = .25 + ((seed * 7 + i * 3 + cx * 10) % 3) * .08, bh = .18 + ((seed + i + cx * 5) % 2) * .08; if ((seed + i * 2 + Math.round(cx * 10)) % 4 !== 0) box(bw, bh, d * .8, pm("carton", { color: 0x9a7a52, roughness: .95 }), cx + bw / 2, y + .015 + bh / 2, 0, o); cx += bw + .05; }
+    }
+    return o;
+  },
+  bin(g, x, z) { const o = grp(g, x, z); cyl(.17, .14, .42, pm("bin", { color: 0x3a3e42, metalness: .5, roughness: .5 }), 14, o).position.y = .21; return o; },
+  bucket(g, x, z) { const o = grp(g, x, z); cyl(.16, .13, .3, pm("yellow", { color: 0xd8a818, roughness: .5 }), 14, o).position.y = .15; const mop = cyl(.015, .015, 1.3, pm("mop", { color: 0x8a6a40 }), 6, o); mop.position.set(.05, .7, 0); mop.rotation.z = .2; return o; },
+  rug(g, x, z, w, d, color = 0x5a1a14, ry = 0) { const r = plane(w, d, M({ color, roughness: 1 }), g); r.rotation.set(-Math.PI / 2, 0, ry); r.position.set(x, .006, z); const b = plane(w - .2, d - .2, M({ color: 0x8a6a2a, roughness: 1, transparent: true, opacity: .25 }), g); b.rotation.copy(r.rotation); b.position.set(x, .008, z); return r; },
+  pipe(g, x0, z0, x1, z1, y, r = .06, color = 0x4a4e52) { const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); const p = cyl(r, r, L, pm("pipe" + color, { color, metalness: .6, roughness: .45 }), 10, g); p.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); p.rotation.order = "YXZ"; p.rotation.y = Math.atan2(dx, dz); p.rotation.x = Math.PI / 2; return p; },
+  bust(g, x, z) { const o = grp(g, x, z), st = pm("plinth", { color: 0x8a857a, roughness: .5 }); box(.5, 1.1, .5, st, 0, .55, 0, o); const b = new THREE.Mesh(new THREE.SphereGeometry(.16, 16, 12), st); b.scale.set(1, 1.2, 1); b.position.y = 1.42; b.castShadow = true; o.add(b); box(.3, .18, .2, st, 0, 1.2, 0, o); return o; },
+  flag(g, x, z, color) { const o = grp(g, x, z), b = pm("brass2", { map: T.brass(), metalness: .85, roughness: .3 }); cyl(.2, .22, .06, b, 14, o).position.y = .03; cyl(.025, .025, 2.6, b, 8, o).position.y = 1.3; const f = box(.04, 1.1, .7, M({ color, roughness: .9 }), 0, 2.0, .36, o); return o; },
+  armchair(g, x, z, ry = 0) { const o = grp(g, x, z, ry), m = pm("leather", { color: 0x4a1a12, roughness: .55 }); box(.8, .4, .75, m, 0, .3, 0, o); box(.8, .6, .15, m, 0, .75, -.3, o); for (const sx of [-.36, .36]) box(.12, .3, .7, m, sx, .6, .02, o); return o; },
+  globe(g, x, z) { const o = grp(g, x, z), w = pm("chairwood", { map: T.wood("#4a2c1a") }); cyl(.04, .04, .7, w, 8, o).position.y = .35; cyl(.2, .22, .04, w, 14, o).position.y = .02; const s = new THREE.Mesh(new THREE.SphereGeometry(.22, 20, 14), M({ color: 0x8a7a4a, roughness: .6 })); s.position.y = .95; s.castShadow = true; o.add(s); const ring = new THREE.Mesh(new THREE.TorusGeometry(.25, .012, 6, 32), pm("brass2", { map: T.brass(), metalness: .85 })); ring.position.y = .95; ring.rotation.y = Math.PI / 2; o.add(ring); return o; },
+  wallFrame(g, room, wall, along, y, w, h, color = "#2a2420") { const f = frame(w, h, T.plaster(color, false), M({ map: T.wood("#3a2414") }), .04, .05); onWall(f, room, wall, along, y, .04); g.add(f); return f; },
+  cooler(g, x, z, ry = 0) { const o = grp(g, x, z, ry); box(.32, 1, .32, pm("white", { color: 0xd8d8d4, roughness: .5 }), 0, .5, 0, o); cyl(.14, .14, .4, M({ color: 0x6aa0d0, transparent: true, opacity: .55, roughness: .1 }), 14, o).position.y = 1.2; return o; },
+};
+const ob = (r, x0, z0, x1, z1) => r.obs.push([x0, z0, x1, z1]);
+const PROPS = {
+  gallery(r) {
+    const g = r.group;
+    // 畫作前的紅絨繩欄杆
+    const posts = [[-2.2, -3.3], [-.75, -3.3], [.75, -3.3], [2.2, -3.3]];
+    posts.forEach(([x, z]) => prop.stanchion(g, x, z));
+    for (let i = 0; i < 3; i++) prop.rope(g, posts[i], posts[i + 1], .88);
+    prop.plant(g, 5.3, 4.3); prop.plant(g, -5.3, -4.3); prop.plant(g, 5.3, -4.3, .9);
+    ob(r, 4.9, 3.9, 5.7, 4.7); ob(r, -5.7, -4.7, -4.9, -3.9); ob(r, 4.9, -4.7, 5.7, -3.9);
+    prop.bust(g, -2.6, 1.6); ob(r, -2.9, 1.3, -2.3, 1.9);
+    prop.extinguisher(g, 5.93, .35, 3.9, -Math.PI / 2);
+    prop.sign(g, "EXIT  →", 5.95, 3.4, 2.2, -Math.PI / 2, .7, .22);
+    prop.clock(g, -5.96, 3.6, -1.4, Math.PI / 2);
+  },
+  security(r) {
+    const g = r.group;
+    prop.officeChair(g, -2.6, -2.5, Math.PI + .3);
+    prop.cabinet(g, 4.15, -2.6, -Math.PI / 2, .5, 1.3, .6); prop.cabinet(g, 4.15, -1.9, -Math.PI / 2, .5, 1.3, .6, 0x3a4048); ob(r, 3.8, -2.95, 4.5, -1.55);
+    prop.cooler(g, 4.2, 3.4, -Math.PI / 2); ob(r, 3.95, 3.15, 4.45, 3.65);
+    prop.bin(g, -.9, -3.5);
+    prop.plant(g, -4.1, 3.4, .8); ob(r, -4.45, 3.05, -3.75, 3.75);
+    prop.clock(g, 1.6, 2.5, 3.97, Math.PI);
+    prop.extinguisher(g, -4.43, .35, -2.0, Math.PI / 2);
+    prop.wallFrame(g, r.room, "s", 3.2, 1.8, .9, .6, "#3a3a2a");
+  },
+  basement(r) {
+    const g = r.group;
+    prop.shelf(g, 2.4, 3.65, Math.PI, 2.2, 2.2, .5, 3); ob(r, 1.2, 3.35, 3.6, 4);
+    prop.crate(g, -4.3, -3.3, .7); prop.crate(g, -3.55, -3.4, .55, .3); prop.crate(g, -4.25, -3.3, .5, .4, .7); ob(r, -4.75, -3.85, -3.2, -2.85);
+    prop.bucket(g, .4, -3.5);
+    prop.barrel(g, 4.35, -3.3, 0x3a5a3a); prop.barrel(g, 4.4, -2.6, 0x5a3a2a); ob(r, 4, -3.7, 4.8, -2.2);
+    prop.pipe(g, -5, -3.7, 5, -3.7, 2.75, .07); prop.pipe(g, -5, -3.5, 5, -3.5, 2.6, .045, 0x7a5a3a); prop.pipe(g, 4.7, -3.8, 4.7, 3.8, 2.7, .06);
+    prop.sign(g, "B1  器材室", -3.6, 2.2, -3.97, 0, .9, .26, "#1a1a1a", "#d8d2c4");
+  },
+  loading_dock(r) {
+    const g = r.group;
+    prop.pallet(g, 3.9, 3.9); prop.carton(g, 3.6, 3.7, .6, .45, .5, 0, .15); prop.carton(g, 4.2, 4.05, .5, .4, .45, .2, .15); prop.carton(g, 3.85, 3.85, .45, .35, .4, -.2, .6); ob(r, 3.2, 3.2, 4.6, 4.6);
+    prop.pallet(g, -1.4, 4.1, .1); prop.crate(g, -1.6, 4.1, .55, 0, .15); prop.crate(g, -1.0, 4.05, .5, .3, .15); ob(r, -2.1, 3.5, -.7, 4.7);
+    prop.cone(g, -.5, -3.9); prop.cone(g, 3.7, -3.9); prop.cone(g, 3.3, -4.3);
+    prop.barrel(g, 5.35, 4.3); prop.barrel(g, 5.35, 3.6, 0x8a2a1a); ob(r, 5, 3.25, 5.7, 4.65);
+    for (const x of [-.2, 3.4]) { const s = box(.12, .01, 2.8, pm("stripe", { color: 0xd8b018, roughness: .7 }), x, .006, -3.4, g); s.receiveShadow = true; }
+    prop.extinguisher(g, -5.93, .35, -1.2, Math.PI / 2);
+    prop.sign(g, "裝卸區  LOADING DOCK", -2.2, 3.6, -4.97, 0, 1.8, .32, "#1a1a1a", "#e8c030");
+  },
+  restoration(r) {
+    const g = r.group;
+    prop.chair(g, 1.5, -1.6, -.6, pm("stool", { map: T.wood("#5a3a22") }));
+    prop.cabinet(g, 3.7, -2.9, -Math.PI / 2, .5, 1.1, .55, 0x6a6a62); ob(r, 3.4, -3.3, 4, -2.5);
+    for (let i = 0; i < 5; i++) { const c = cyl(.08, .08, .14, pm("can" + i, { color: [0x8a2a1a, 0x2a4a7a, 0xd8b25a, 0x2a5a3a, 0xe8e0d0][i], metalness: .4, roughness: .4 }), 12, g); c.position.set(3.55 + (i % 2) * .2, 1.18, -3.05 + Math.floor(i / 2) * .2); }
+    prop.carton(g, 2.2, 2.9, .6, .3, .5); ob(r, 1.85, 2.6, 2.55, 3.2);
+    prop.plant(g, -3.6, 3.1, .8);
+    prop.clock(g, 0, 2.5, 3.47, Math.PI);
+    prop.sign(g, "修復中  請勿觸碰", 1.6, 2.3, -3.47, 0, 1.2, .26, "#3a1010", "#f0d0c0");
+  },
+  curator_office(r) {
+    const g = r.group;
+    prop.rug(g, 0, -.6, 3.2, 2.2);
+    prop.chair(g, 0, -.05, Math.PI, pm("leatherchair", { color: 0x3a1410, roughness: .5 }));
+    prop.armchair(g, 2.5, 1.9, Math.PI + .6); ob(r, 2.05, 1.45, 2.95, 2.35);
+    prop.globe(g, 2.7, -2.3); ob(r, 2.45, -2.55, 2.95, -2.05);
+    prop.plant(g, 1.95, -2.35, .8);
+    prop.clock(g, -1.2, 2.5, 2.97, Math.PI);
+    prop.wallFrame(g, r.room, "s", 1.0, 1.7, .8, 1.0, "#3a3020");
+    prop.bin(g, -1.4, -.4);
+  },
+  courtroom(r) {
+    const g = r.group;
+    prop.flag(g, -4.6, -6.3, 0x1a2a6a); prop.flag(g, 4.6, -6.3, 0x6a1a1a);
+    prop.clock(g, 3.2, 4.4, 6.97, Math.PI);
+    // 書記官席
+    const clerk = grp(g, 2.6, -3.2, -.3), wood = pm("clerk", { map: T.wood("#4a2814"), roughness: .5 });
+    box(1.4, .78, .6, wood, 0, .39, 0, clerk); box(.4, .25, .3, pm("blk", { color: 0x141414 }), -.3, .9, 0, clerk); prop.chair(g, 2.75, -2.6, Math.PI - .3);
+    ob(r, 1.8, -3.6, 3.4, -2.8);
+    // 桌上的水壺、檯燈
+    for (const x of [-2.6, 2.6]) { const jug = cyl(.06, .07, .22, M({ color: 0xbfd8e8, transparent: true, opacity: .55, roughness: .1 }), 12, g); jug.position.set(x + .7, .95, 1.1); prop.chair(g, x - .4, 1.8, Math.PI); prop.chair(g, x + .4, 1.8, Math.PI); }
+    prop.plant(g, -5.5, 6.4); prop.plant(g, 5.5, 6.4); ob(r, -5.9, 6, -5.1, 6.8); ob(r, 5.1, 6, 5.9, 6.8);
+  },
+};
+PROPS.courtroom_dawn = (r) => PROPS.courtroom(r);
+
 // ---------------------------------------------------------------- 六個房間
 // 每個房間回傳：group、可互動物件 hs（id → Object3D）、障礙物 obs（[x0,z0,x1,z1]）、spawn（從哪個房間來 → 站位）
 const ROOMS = {
@@ -713,7 +864,8 @@ const ROOMS = {
     for (const z of [-3.5, 0, 3.5]) {
       const w = plane(1.4, 2.8, M({ color: 0x000000, emissive: dawn ? 0xffc890 : 0x6a88b0, emissiveIntensity: dawn ? 1.6 : 1.1 }), g);
       w.position.set(room.W / 2 - .03, 3.6, z); w.rotation.y = -Math.PI / 2;
-      const fr = box(.1, 2.95, 1.55, dark, room.W / 2 - .06, 3.6, z, g); fr.material = dark;
+      for (const dz of [-.74, .74]) box(.12, 2.95, .08, dark, room.W / 2 - .08, 3.6, z + dz, g);
+      for (const dy of [-1.44, 1.44]) box(.12, .08, 1.56, dark, room.W / 2 - .08, 3.6 + dy, z, g);
       box(.12, .06, 1.4, dark, room.W / 2 - .08, 3.6, z, g); box(.12, 2.8, .06, dark, room.W / 2 - .08, 3.6, z, g);
     }
     // 燈光
@@ -1222,6 +1374,7 @@ renderer.setAnimationLoop(frame_);
 function build(id) {
   if (!built[id]) {
     built[id] = ROOMS[id]();
+    try { PROPS[id]?.(built[id]); } catch (e) { console.warn("[world] 擺設失敗", id, e); }
     // 環境光統一加強，讓牆面與地板在暗色調中仍看得清楚
     built[id].group.traverse((o) => { if (o.isHemisphereLight) o.intensity *= 2.6; });
   }
@@ -1260,7 +1413,7 @@ window.WORLD = {
     activate(hid) { const o = current?.hs[hid]; if (o && active.has(o)) { lastActivated = o; active.get(o).act(); return true; } return false; },
     teleport(x, z, yaw = player.yaw, pitch = player.pitch) { Object.assign(player, { x, z, yaw, pitch }); view.snap = true; },
     render() { frame_(); },
-    where(id) { const r = build(id); r.group.updateMatrixWorld(true); const out = { room: r.room }; for (const [k, o] of Object.entries(r.hs)) { const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); out[k] = [+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2)]; } return out; },
+    where(id) { const r = build(id); r.group.updateMatrixWorld(true); const out = { room: r.room, obs: r.obs.map((o) => o.map((v) => +v.toFixed(2))), spawn: r.spawn }; for (const [k, o] of Object.entries(r.hs)) { const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); out[k] = [+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2)]; } return out; },
   },
 };
 resize();
