@@ -169,7 +169,39 @@
       if (!actx) return;
       if (document.hidden) actx.suspend().catch(() => {}); else if (soundOn) actx.resume().catch(() => {});
     });
-    return { start, stop };
+    // 房間環境音：辦公室的雨、中控區的日光燈嗡聲、地下室的滴水、裝卸區的風、法庭的低語；換房間時交叉淡化
+    const AMB = {};
+    let ambNow = null, dripTimer = null;
+    function noiseSrc() { const b = actx.createBuffer(1, actx.sampleRate * 3, actx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const n = actx.createBufferSource(); n.buffer = b; n.loop = true; n.start(); return n; }
+    function layer(kind) {
+      if (AMB[kind]) return AMB[kind];
+      const g = actx.createGain(); g.gain.value = 0; g.connect(master);
+      if (kind === "rain") { const n = noiseSrc(), hp = actx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1800; const lp = actx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 7000; n.connect(hp); hp.connect(lp); lp.connect(g); g.peak = .55; }
+      if (kind === "hum") { [60, 120, 180].forEach((f, i) => { const o = actx.createOscillator(); o.frequency.value = f; const og = actx.createGain(); og.gain.value = [.35, .18, .06][i]; o.connect(og); og.connect(g); o.start(); }); g.peak = .22; }
+      if (kind === "wind") { const n = noiseSrc(), bp = actx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 220; bp.Q.value = .6; n.connect(bp); bp.connect(g); g.peak = .6; }
+      if (kind === "murmur") { const n = noiseSrc(), bp = actx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 420; bp.Q.value = 2.5; const inner = actx.createGain(); inner.gain.value = .6; const lfo = actx.createOscillator(), la = actx.createGain(); lfo.frequency.value = .7; la.gain.value = .35; lfo.connect(la); la.connect(inner.gain); lfo.start(); n.connect(bp); bp.connect(inner); inner.connect(g); g.peak = .3; }
+      if (kind === "drip") { g.peak = 1; }
+      return (AMB[kind] = g);
+    }
+    const ROOM_AMB = { curator_office: "rain", security: "hum", basement: "drip", restoration: "drip", loading_dock: "wind", courtroom: "murmur" };
+    function drip() {
+      if (ambNow !== "drip" || !on) return;
+      const t = actx.currentTime, o = actx.createOscillator(), dg = actx.createGain(), f = 900 + Math.random() * 900;
+      o.type = "sine"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * .55, t + .12);
+      dg.gain.setValueAtTime(0, t); dg.gain.linearRampToValueAtTime(.25, t + .005); dg.gain.exponentialRampToValueAtTime(.0001, t + .35);
+      o.connect(dg); dg.connect(AMB.drip); dg.connect(wet); o.start(t); o.stop(t + .4);
+      dripTimer = setTimeout(drip, 1200 + Math.random() * 3500);
+    }
+    function room(id) {
+      if (!actx || !master) return;
+      const kind = ROOM_AMB[id] || null;
+      if (kind === ambNow) return;
+      const t = actx.currentTime;
+      for (const [k, g] of Object.entries(AMB)) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(k === kind ? g.peak : 0, t + 1.5); }
+      if (kind && !AMB[kind]) { const g = layer(kind); g.gain.linearRampToValueAtTime(g.peak, t + 1.5); }
+      ambNow = kind; clearTimeout(dripTimer); if (kind === "drip") dripTimer = setTimeout(drip, 800);
+    }
+    return { start, stop, room };
   })();
 
   // 3D 版音效：開門的吱呀聲、腳步、18:42 心跳
@@ -498,6 +530,7 @@
     if (gone.includes(S.selected)) S.selected = null;
   }
   function render() {
+    bgm.room(S.scene);
     retireItems();
     const sc = SCENES[S.scene];
     $("scene-title").textContent = sc.name;

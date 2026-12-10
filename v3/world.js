@@ -1083,7 +1083,11 @@ renderer.domElement.addEventListener("pointermove", (e) => {
   if (drag && drag.id === e.pointerId) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
     if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true;
-    if (drag.moved) { const k = coarse ? .006 : .0042; player.yaw += dx * k; player.pitch = Math.max(-1.1, Math.min(1.0, player.pitch + dy * k)); autoWalk = null; }
+    if (drag.moved) {
+      const k = coarse ? .006 : .0042, now = performance.now(), dtE = Math.max(8, now - (motion.t || now - 16)) / 1000; motion.t = now;
+      player.yaw += dx * k; player.pitch = Math.max(-1.1, Math.min(1.0, player.pitch + dy * k)); autoWalk = null;
+      motion.lookYaw = Math.max(-4, Math.min(4, dx * k / dtE)) * .5; motion.lookPitch = Math.max(-3, Math.min(3, dy * k / dtE)) * .5; // 放開後順勢滑一下
+    }
     return;
   }
   if (e.pointerType === "touch" || busy || !current) return;
@@ -1094,6 +1098,7 @@ renderer.domElement.addEventListener("pointermove", (e) => {
 renderer.domElement.addEventListener("pointerup", (e) => {
   if (!drag || drag.id !== e.pointerId) return;
   const moved = drag.moved; drag = null;
+  if (performance.now() - (motion.t || 0) > 60) { motion.lookYaw = 0; motion.lookPitch = 0; } // 停住才放開就不滑
   renderer.domElement.style.cursor = hovered ? "pointer" : "grab";
   if (moved || busy || !current) return;
   const hit = pick(e.clientX, e.clientY);
@@ -1374,6 +1379,7 @@ async function cutscene(shots) {
 // ---------------------------------------------------------------- 每格更新
 const clock = new THREE.Clock();
 let paused = false;
+const motion = { vx: 0, vz: 0, turn: 0, lookYaw: 0, lookPitch: 0, t: 0 };
 const perf = { n: 0, sum: 0 };
 function frame_(t) {
   const dt = Math.min(clock.getDelta(), .05), time = clock.elapsedTime;
@@ -1391,12 +1397,22 @@ function frame_(t) {
   if (keys.has("arrowleft")) turn += 1;
   if (keys.has("arrowright")) turn -= 1;
   fwd += -stick.y; side += stick.x;
-  player.yaw += turn * dt * 1.8;
+  // 慣性：轉向與走路都有加減速，起步、停下比較自然
+  motion.turn += ((busy ? 0 : turn * 1.8) - motion.turn) * Math.min(1, dt * 9);
+  player.yaw += motion.turn * dt;
+  if (!drag && (Math.abs(motion.lookYaw) > .002 || Math.abs(motion.lookPitch) > .002)) {
+    player.yaw += motion.lookYaw * dt; player.pitch = Math.max(-1.1, Math.min(1.0, player.pitch + motion.lookPitch * dt));
+    const k = Math.exp(-dt * 7); motion.lookYaw *= k; motion.lookPitch *= k;
+  }
   const speed = 2.4;
   let mx = 0, mz = 0;
-  if (!busy && (fwd || side)) {
-    const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
-    mx = (-s * fwd + c * side) * speed * dt; mz = (-c * fwd - s * side) * speed * dt;
+  const sn = Math.sin(player.yaw), cs = Math.cos(player.yaw);
+  const tvx = busy ? 0 : (-sn * fwd + cs * side) * speed, tvz = busy ? 0 : (-cs * fwd - sn * side) * speed;
+  const acc = Math.min(1, dt * ((fwd || side) ? 7 : 10));
+  motion.vx += (tvx - motion.vx) * acc; motion.vz += (tvz - motion.vz) * acc;
+  if (autoWalk && !fwd && !side) { motion.vx = motion.vz = 0; }
+  if (!busy && (fwd || side || Math.hypot(motion.vx, motion.vz) > .05)) {
+    mx = motion.vx * dt; mz = motion.vz * dt; if (fwd || side) autoWalk = null;
   } else if (!busy && autoWalk) {
     const dx = autoWalk.x - player.x, dz = autoWalk.z - player.z, d = Math.hypot(dx, dz);
     if (d < .08) { const then = autoWalk.then; autoWalk = null; then && then(); }
@@ -1465,7 +1481,7 @@ window.WORLD = {
       scene.environment = r.env; scene.environmentIntensity = .9;
       const sp = r.spawn[from] || r.spawn.default;
       Object.assign(player, { x: sp[0], z: sp[1], yaw: sp[2] ?? 0, pitch: -.05 }); view.snap = true;
-      autoWalk = null; hold = null; setHover(null); label.classList.add("hidden");
+      autoWalk = null; hold = null; Object.assign(motion, { vx: 0, vz: 0, turn: 0, lookYaw: 0, lookPitch: 0 }); setHover(null); label.classList.add("hidden");
       help.classList.remove("fade"); void help.offsetWidth; help.classList.add("fade");
     }
     active.clear();
@@ -1489,3 +1505,26 @@ window.WORLD = {
 };
 resize();
 window.dispatchEvent(new Event("world-ready"));
+// 預熱：閒置時先把還沒去過的房間建好、編譯著色器、拍好反射圖，第一次走進去就不會卡一下
+(function prewarm() {
+  const queue = ["security", "gallery", "basement", "loading_dock", "restoration", "curator_office", "courtroom"];
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+  function next() {
+    const id = queue.find((q) => !built[q] || !built[q].env);
+    if (!id) return;
+    if (!current || busy || cine || cut) return setTimeout(next, 1500);
+    idle(() => {
+      try {
+        const r = build(id);
+        if (r !== current && !r.env) {
+          const tmp = new THREE.Scene(); tmp.add(r.group);
+          r.env = pmrem.fromScene(tmp, .03, .1, 40).texture;
+          tmp.environment = r.env; renderer.compile(tmp, camera);
+          tmp.remove(r.group);
+        }
+      } catch (e) { console.warn("[world] 預熱失敗", id, e); queue.splice(queue.indexOf(id), 1); }
+      setTimeout(next, 1200);
+    });
+  }
+  setTimeout(next, 4000);
+})();

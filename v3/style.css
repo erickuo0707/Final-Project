@@ -197,3 +197,14 @@ body.court-open .top-bar, body.court-open .inventory, body.court-open .world-lab
 .court2.court-3d .court-side, .court2.court-3d .vn-dialog { border-radius: 8px; border-color: var(--gold-soft); }
 .court2.court-3d .court-top { background: linear-gradient(180deg, rgba(10,7,5,.9), rgba(10,7,5,.7)); border-bottom-color: var(--gold-soft); }
 .court2.court-3d .court-tab.on { border-bottom-color: var(--gold) !important; }
+
+/* 視窗與提示的出現動畫，讓介面切換不生硬 */
+@keyframes ov-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes ov-fade { from { opacity: 0; } to { opacity: 1; } }
+.overlay:not(.hidden) { animation: ov-fade .22s ease-out; }
+.overlay:not(.hidden):not(.see3d) .overlay-box:not(.full) { animation: ov-in .3s cubic-bezier(.2, .8, .2, 1); }
+.overlay.see3d .court2 > .court-side, .overlay.see3d .court2 > .vn-dialog, .overlay.see3d .court2 > .court-center { animation: ov-in .35s cubic-bezier(.2, .8, .2, 1) both; }
+.overlay.see3d .court2 > .court-side { animation-delay: .06s; }
+.slot { transition: transform .18s, box-shadow .18s, border-color .18s, opacity .18s; }
+.world-label { transition: opacity .15s; }
+@media (prefers-reduced-motion: reduce) { .overlay, .overlay-box, .court2 > * { animation: none !important; } }
