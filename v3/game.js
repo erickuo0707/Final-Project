@@ -280,6 +280,24 @@
     },
   };
   const SCENE_ORDER = ["gallery", "security", "basement", "loading_dock", "restoration", "curator_office"];
+  // 3D 法庭：開庭後可以走進來。點證人傳喚上證人席詢問、辯方席對質、法官席結案
+  const isCourtReady = () => S.evidence.length === GD.EVIDENCE.length && flag("boxOpen");
+  SCENES.courtroom = {
+    name: "霧港地方法院 法庭",
+    image: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg",
+    locked: () => !isCourtReady(),
+    enter: () => { S.phase = "court"; if (!flag("courtIntro")) { setFlag("courtIntro"); narrate("審判長：「開庭。辯方，請傳喚證人。」（點西側等候席的證人開始詢問；辯方席整理證物、對質；法官席結案）", 6500); } },
+    hotspots: [
+      ...Object.entries(GD.WITNESSES).map(([id, w]) => ({ id: "w_" + id, label: `${w.name}（${w.role}）`, act: () => court("ask", id) })),
+      { id: "defense", label: "辯方席：對質證言", act: () => court("challenge") },
+      { id: "judge", label: "審判長：結案指認", act: () => court("verdict") },
+      { id: "toMuseum", label: "← 回到美術館", exit: true, act: () => go(S.lastExplore && SCENES[S.lastExplore] ? S.lastExplore : "gallery", true) },
+    ],
+  };
+  function enterCourt() {
+    if (S.scene === "courtroom" || !window.WORLD?.courtView) return court("ask");
+    S.lastExplore = S.scene; go("courtroom", true);
+  }
   const FLOOR = { gallery: "2F", curator_office: "2F", security: "1F", loading_dock: "1F", basement: "B1", restoration: "B1" };
 
   // ---------------- 熱區行為 ----------------
@@ -490,8 +508,8 @@
     renderInventory();
     $("file-count").textContent = `${S.evidence.length}/${GD.EVIDENCE.length}`;
     // 五項證物齊全、而且打開過策展人辦公室的木匣（動機）才能開庭
-    const courtReady = S.evidence.length === GD.EVIDENCE.length && flag("boxOpen");
-    $("btn-court").classList.toggle("hidden", !courtReady);
+    const courtReady = isCourtReady();
+    $("btn-court").classList.toggle("hidden", !courtReady || S.scene === "courtroom");
     if (courtReady && !flag("courtReadyTold")) { setFlag("courtReadyTold"); setTimeout(() => narrate("證物和動機都齊了。左上角的「開庭」已經可以按了。", 5000), 400); }
     save();
   }
@@ -560,6 +578,7 @@
 
   // ---------------- 覆蓋層 ----------------
   function openOverlay(html, cls = "") {
+    $("overlay").classList.remove("see3d"); document.body.classList.remove("court-open");
     const box = $("overlay-box");
     box.className = "overlay-box " + cls;
     box.innerHTML = html;
@@ -568,7 +587,10 @@
     box.scrollLeft = 0;
   }
   function closeOverlay() {
-    $("overlay").classList.add("hidden"); $("overlay-box").innerHTML = ""; render();
+    const was3d = $("overlay").classList.contains("see3d");
+    $("overlay").classList.add("hidden"); $("overlay").classList.remove("see3d"); $("overlay-box").innerHTML = ""; render();
+    document.body.classList.remove("court-open");
+    if (was3d) { window.WORLD?.courtView(null); window.WORLD?.setBusy(false); }
   }
   const closeBtn = (label = "返回") => `<button class="ghost-btn close-ov" data-close>${label}</button>`;
   $("overlay").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeOverlay(); });
@@ -1391,6 +1413,7 @@
     S.phase = "court"; courtTab = tab; courtWitness = witnessId; save();
     if (tab === "verdict" && S.ending) return ending(0);
     const w = GD.WITNESSES[witnessId];
+    const in3d = S.scene === "courtroom" && !!window.WORLD?.courtView;
     const tabs = [["ask", "詢問證人"], ["challenge", `對質 ${S.clues.length}/${GD.REQUIRED_CLUES.length}`], ["verdict", "結案"]]
       .map(([k, l]) => `<button class="court-tab ${tab === k ? "on" : ""}" data-tab="${k}" aria-current="${tab === k ? "page" : "false"}">${l}</button>`).join("");
     let side = "", line = courtLine, center = "";
@@ -1408,7 +1431,7 @@
         const last = [...S.chat[witnessId]].reverse().find((m) => m.role === "assistant");
         line = { wid: witnessId, who: w.name, text: last ? last.text : `「${w.statement}」` };
       }
-      center = portraitStage(witnessId);
+      center = in3d ? "" : portraitStage(witnessId);
     }
     if (tab === "challenge") {
       if (!line || line.mode !== "challenge") {
@@ -1433,14 +1456,18 @@
     }
     const switcher = tab === "ask" ? `<div class="w-switch">${Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="w-chip ${id === witnessId ? "on" : ""}" data-w="${id}" aria-pressed="${id === witnessId}"><span>${x.name}</span></button>`).join("")}</div>` : "";
     openOverlay(`
-      <div class="court2 court-${tab}" style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')">
-        <div class="court-top">${tabs}<button class="ghost-btn" data-close>回到現場</button></div>
+      <div class="court2 court-${tab}${in3d ? " court-3d" : ""}" ${in3d ? "" : `style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')"`}>
+        <div class="court-top">${tabs}<button class="ghost-btn" data-close>${in3d ? "離開座位（在法庭走動）" : "回到現場"}</button></div>
         ${switcher}
         <div class="court-center">${center}</div>
         ${tab === "challenge" ? "" : `<div class="vn-dialog ${line.tone || ""}"><span class="vn-plate">${line.who}</span><p ${line.tone === "waiting" ? 'role="status"' : ""}>${escapeHtml(line.text)}</p></div>`}
         ${side}
       </div>`, "full");
     courtLine = line.tone === "waiting" ? null : line;
+    if (in3d) {
+      $("overlay").classList.add("see3d"); document.body.classList.add("court-open"); window.WORLD.setBusy(true);
+      window.WORLD.courtView(tab); if (tab === "ask") window.WORLD.courtCall(witnessId);
+    }
     bindCourt(tab, witnessId);
     if (tab === "challenge" && previousScroll != null) {
       $("overlay-box").querySelector(".court-challenge").scrollTop = newClue ? 0 : previousScroll;
@@ -1604,6 +1631,7 @@
     if (hit && !S.clues.includes(hit.clue_id)) {
       S.clues.push(hit.clue_id);
       const wid = GD.STATEMENTS[pick.stmt].witness_id;
+      if (S.scene === "courtroom") { window.WORLD?.courtCall?.(wid); window.WORLD?.punch?.("hit"); }
       pick.stmt = null;
       const board = $("overlay-box").querySelector(".challenge-board");
       save(); sfx.objection();
@@ -1623,6 +1651,7 @@
       courtLine = { mode: "challenge", who: "審判長", text: "這組矛盾已經指出過了。", tone: "notice" }; court("challenge");
     } else {
       S.wrong++; sfx.deny(); save();
+      if (S.scene === "courtroom") window.WORLD?.punch?.("miss");
       courtLine = { mode: "challenge", who: "審判長", text: courtHint() || "這份證物無法推翻這段證言。", tone: "miss" };
       court("challenge");
       $("overlay-box").querySelector(".challenge-reaction").focus();
@@ -1798,10 +1827,13 @@
       text: "明早拍賣目錄就要公開。你受託替王冠宇辯護，趁夜重回空無一人的 B 展廳——巡場時掉落的一串鑰匙，還靜靜躺在長椅邊。",
       caption: "「查清玻璃裡的人是誰、原畫去了哪裡，以及誰把罪名推給了清潔員。」" },
   ];
+  // 成功結局：法庭宣判 → 剪影重演 18:41–18:56 → 辦公室的動機 → 清晨的法庭 → 林月琴的舊畫室
   function goodCut() {
-    const [p1, rec] = goodEnding(), r = rec.reconstruction;
+    const pages = goodEnding(), [p1, rec, motive, dawn, coda] = pages, r = rec.reconstruction;
+    const one = (t) => t.replace(/\n/g, "");
     return [
-      { room: "gallery", cam: [[0, 1.8, 3.2], [0, 1.8, 0.8]], look: PAINT, dur: 8000, chapter: p1.kicker, title: p1.title, text: p1.text.replace("\n", "") },
+      { room: "courtroom", cam: [[-0.9, 1.7, 2.7], [-0.7, 1.85, -0.2]], look: [[0, 1.8, -4.5], [0, 2.2, -5.4]], dur: 8500,
+        place: { w_curator: [0, -1.75, Math.PI] }, chapter: p1.kicker, title: p1.title, text: one(p1.text) },
       { room: "security", cam: [[-0.6, 1.7, 1.0], [0.6, 1.6, -0.9]], look: [2.6, 1.3, -3.6], dur: 8000, actor: { from: [0.9, -1.2], to: [2.6, -3.3], until: .45 },
         chapter: `${rec.kicker}｜${r[0].time}`, title: rec.title, text: r[0].text },
       { room: "gallery", cam: [[-3.2, 1.7, 1.6], [-1.6, 1.6, -1.0]], look: [[0, 1.6, -3], [0.2, 2, -4.6]], dur: 9500, ghost: [0, 1], actor: { from: [4.6, 2.2], to: [0.5, -3.7], until: .55 },
@@ -1811,14 +1843,31 @@
       { room: "loading_dock", cam: [[-1.6, 1.7, 1.6], [-0.4, 1.6, 0.2]], look: [[2.4, 0.8, -2.8], [1.8, 1.3, -4.3]], dur: 8500,
         move: { hid: "crate", by: [-0.7, -1.6] }, actor: { from: [3.3, -1.3], to: [2.2, -3.0] },
         chapter: `${rec.kicker}｜${r[3].time}`, text: r[3].text },
+      { room: "curator_office", cam: [[-1.9, 1.75, 1.5], [-0.35, 1.4, 0.05]], look: [[0.2, 1, -1.2], [0.4, 0.92, -1]], dur: 10000,
+        chapter: motive.kicker, title: motive.title, text: one(motive.text) },
+      { room: "courtroom_dawn", cam: [[-2.6, 1.6, -2.6], [-1.7, 1.65, -0.8]], look: [[0, 1.3, 1], [0, 1.5, 6.2]], dur: 10000,
+        hide: ["w_curator", "w_guard", "judgeFig"], actor: { hid: "w_cleaner", from: [0, -0.2], to: [0, 5.9], at: .1, until: .95 },
+        chapter: dawn.kicker, title: dawn.title, text: one(dawn.text) },
+      { room: "studio", cam: [[-1.7, 1.75, 1.7], [-0.1, 1.45, -0.15]], look: [[0.3, 1.2, -1.6], [0.35, 1.4, -1.6]], dur: 11000,
+        chapter: coda.kicker, title: coda.title, text: one(coda.text) },
     ];
   }
   const BAD_TEXT = "你提出的證據鏈說服不了審判長，王冠宇的嫌疑仍未洗清……玻璃裡的那個人，仍被鎖在畫框裡。";
-  const BAD_CUT = [{ room: "gallery", cam: [[0, 1.75, -2.3], [0, 1.95, 3.6]], look: PAINT, dur: 10000, ghost: [0.15, 1], chapter: "結案", title: "辯護失敗", text: BAD_TEXT }];
+  const BAD_CUT = [
+    { room: "courtroom", cam: [[-3, 1.7, 2.9], [-0.9, 1.8, 2.2]], look: [[0, 1.6, -2], [0, 2.1, -5.3]], dur: 8000, place: { w_cleaner: [0, -1.75, Math.PI] },
+      chapter: "結案", title: "辯護失敗", text: "你提出的證據鏈說服不了審判長，王冠宇的嫌疑仍未洗清……" },
+    { room: "gallery", cam: [[0, 1.75, -2.3], [0, 1.95, 3.6]], look: [0, 2.3, -4.9], dur: 8000, ghost: [0.15, 1], text: "玻璃裡的那個人，仍被鎖在畫框裡。" },
+  ];
+  function finale() {
+    openOverlay(`<div class="finale"><p class="pro-chapter">結案｜辯護成功</p><h2>霧港館的第六個人</h2><p>謝謝你玩到最後。</p>
+      <div class="pro-actions"><button class="ghost-btn" id="end-review">圖文回顧</button><button class="red-btn" id="restart">重新開始</button></div></div>`, "small");
+    $("end-review").addEventListener("click", () => ending(0));
+    $("restart").addEventListener("click", () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); });
+  }
   function playEnding(ok) {
     if (!canCut()) return ending(0);
     closeOverlay(); busy = true;
-    Promise.resolve(window.WORLD.cutscene(ok ? goodCut() : BAD_CUT)).catch(() => {}).finally(() => { busy = false; ending(ok ? 2 : 0); });
+    Promise.resolve(window.WORLD.cutscene(ok ? goodCut() : BAD_CUT)).catch(() => {}).finally(() => { busy = false; render(); ok ? finale() : ending(0); });
   }
   function playPrologue() {
     if (!canCut()) return prologue(0);
@@ -1839,7 +1888,7 @@
   $("btn-map").addEventListener("click", () => { if (!busy) openMap(); });
   $("btn-file").addEventListener("click", () => { if (!busy) openFile(); });
   $("btn-hint").addEventListener("click", () => narrate("提示：" + nextObjective(), 5000));
-  $("btn-court").addEventListener("click", () => { if (!busy) court("ask"); });
+  $("btn-court").addEventListener("click", () => { if (!busy) enterCourt(); });
   $("btn-sound").addEventListener("click", () => {
     soundOn = !soundOn; $("btn-sound").classList.toggle("off", !soundOn);
     if (soundOn) bgm.start(); else bgm.stop();

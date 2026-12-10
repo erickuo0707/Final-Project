@@ -356,7 +356,7 @@ function person(look) {
   g.userData.tick = (t, px, pz) => {
     if (card) { // 立牌：微微呼吸、永遠轉向玩家
       const wp = g.getWorldPosition(new THREE.Vector3());
-      card.rotation.y = Math.atan2(px - wp.x, pz - wp.z) - g.rotation.y;
+      card.rotation.y = Math.atan2(camera.position.x - wp.x, camera.position.z - wp.z) - g.rotation.y; // 立牌永遠面向鏡頭（過場、法庭定格時也不會變成側面的薄片）
       card.scale.y = 1 + Math.sin(t * 1.6) * .006;
       return;
     }
@@ -648,6 +648,126 @@ const ROOMS = {
     return { room, group: g, hs, obs, ticks, fog: [0x090b0d, .045], exposure: 3.4, spawn: { default: [-2.8, 1.8, -.75], basement: [-2.8, 1.8, -.75] } };
   },
 
+  // ---- 法庭（開庭後可在裡面走動）：北側法官席、中央證人席、西南辯方席、東南檢方席、西牆證人等候席、南側旁聽席
+  courtroom(dawn = false) {
+    const room = { W: 12, D: 14, H: 6 };
+    const g = shell(room, { H: room.H, floor: M({ map: T.planks("#3a2414"), roughness: .5 }), wall: M({ map: T.plaster("#2b2620"), roughness: .9 }), ceil: M({ color: 0x15110d }), wainscot: M({ map: T.wood("#2a170c") }) });
+    const hs = {}, obs = [], ticks = [], figs = {};
+    const wood = M({ map: T.wood("#5a3018"), roughness: .45 }), dark = M({ map: T.wood("#2c170b"), roughness: .5 }), br = M({ map: T.brass(), metalness: .85, roughness: .3 });
+    // 法官席
+    box(8, .5, 2.8, dark, 0, .25, -5.6, g); box(2.4, .45, 1.2, dark, 0, .72, -6.0, g); // 審判長站的高台
+    const bench = new THREE.Group();
+    box(5.4, 1.3, .9, wood, 0, .65, 0, bench); box(5.6, .08, 1.15, dark, 0, 1.34, -.08, bench);
+    const plate = plane(1.2, .3, M({ map: T.sign("審 判 長", "#24140a", "#d8b25a", 512, 128) }), bench); plate.position.set(0, .95, .46);
+    bench.position.set(0, .5, -4.55); g.add(bench); hs.judge = bench; obs.push([-4, -7, 4, -4.05]);
+    const gavel = new THREE.Group(); cyl(.05, .05, .18, dark, 10, gavel).rotation.z = Math.PI / 2; cyl(.012, .012, .3, dark, 6, gavel).position.set(0, 0, .15); gavel.children[1].rotation.x = Math.PI / 2;
+    gavel.position.set(.8, 1.92, -4.6); g.add(gavel);
+    // 牆上院徽、紅色帷幕
+    const crest = new THREE.Mesh(new THREE.CircleGeometry(.8, 48), M({ map: T.sign("法", "#3a1e10", "#e0c070", 512, 512), metalness: .3, roughness: .5 }));
+    crest.position.set(0, 4.3, -6.96); g.add(crest);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(.82, .05, 10, 48), br); rim.position.copy(crest.position); g.add(rim);
+    for (const x of [-3.2, 3.2]) { const c = box(1.6, 5.2, .12, M({ color: 0x4a0c0c, roughness: .95 }), x, 2.9, -6.9, g); }
+    // 審判長
+    const judge = person({ coat: 0x0e0e10, pants: 0x0e0e10, hair: 0x9a9a9a, h: 1.05, glasses: true, art: "assets/v2/judge_full.png" });
+    judge.position.set(0, .95, -5.75); g.add(judge); figs.judge = judge; hs.judgeFig = judge;
+    // 證人席
+    const stand = new THREE.Group();
+    box(1.5, .18, 1.3, dark, 0, .09, 0, stand); box(1.5, .9, .08, wood, 0, .54, .6, stand);
+    for (const x of [-.71, .71]) box(.08, .9, 1.3, wood, x, .54, 0, stand);
+    box(1.6, .06, .2, dark, 0, 1.0, .6, stand);
+    stand.position.set(0, 0, -1.6); g.add(stand); obs.push([-.85, -2.35, .85, -.85]);
+    const STAND = [0, -1.75];
+    // 辯方席、檢方席
+    const desk = (x, label) => {
+      const d = new THREE.Group();
+      box(2, .08, 1, wood, 0, .8, 0, d); box(2, .76, .06, dark, 0, .4, -.47, d);
+      for (const sx of [-.96, .96]) box(.08, .76, 1, dark, sx, .4, 0, d);
+      const p = plane(.9, .22, M({ map: T.sign(label, "#24140a", "#d8b25a", 512, 128) }), d); p.position.set(0, .55, -.51); p.rotation.y = Math.PI;
+      d.position.set(x, 0, .9); g.add(d); obs.push([x - 1.05, .38, x + 1.05, 1.42]); return d;
+    };
+    const defense = desk(-2.6, "辯 方"); desk(2.6, "檢 方");
+    for (let i = 0; i < 4; i++) { const p = plane(.28, .38, M({ map: T.paper("court" + i, 12, i === 3 ? "卷宗" : "") }), defense); p.rotation.x = -Math.PI / 2; p.rotation.z = (i - 1.5) * .25; p.position.set(-.55 + i * .3, .845 + i * .002, .05); }
+    const fileBox = box(.36, .12, .26, M({ color: 0x5a1414, roughness: .7 }), .65, .9, -.1, defense);
+    hs.defense = defense;
+    // 證人等候席（西牆）
+    const wb = new THREE.Group(); box(.55, .08, 3.6, dark, 0, .45, 0, wb); box(.08, .7, 3.6, dark, -.24, .8, 0, wb);
+    for (const z of [-1.6, 1.6]) box(.5, .45, .08, dark, 0, .22, z, wb);
+    wb.position.set(-5.5, 0, -1.9); g.add(wb); obs.push([-6, -3.8, -5.1, 0]);
+    const SEATS = { curator: [-4.75, -3.1], guard: [-4.75, -1.9], cleaner: [-4.75, -0.7] };
+    const looks = {
+      curator: { coat: 0x34373c, pants: 0x25262a, hair: 0x0c0c0e, h: .98 },
+      guard: { coat: 0x1b2742, pants: 0x18203a, hair: 0x6a6a6a, h: 1.03 },
+      cleaner: { coat: 0x646a72, pants: 0x4a4e55, hair: 0x2e2015, h: 1.0 },
+    };
+    for (const [id, [x, z]] of Object.entries(SEATS)) {
+      const f = person({ ...looks[id], art: `assets/v2/witness_${id}_full.png` });
+      f.position.set(x, 0, z); f.rotation.y = Math.PI / 2; f.userData.home = [x, z, Math.PI / 2]; f.userData.path = null;
+      g.add(f); figs[id] = f; hs["w_" + id] = f;
+    }
+    // 旁聽席與欄杆
+    for (const z of [4.5, 5.7]) for (const x of [-3.1, 3.1]) { box(4, .08, .5, dark, x, .45, z, g); box(4, .6, .06, dark, x, .78, z + .25, g); obs.push([x - 2.05, z - .35, x + 2.05, z + .35]); }
+    for (const x of [-3.7, 3.7]) { box(4.6, .06, .08, wood, x, 1, 3.5, g); for (let i = -2; i <= 2; i++) cyl(.03, .03, 1, wood, 6, g).position.set(x + i * 1.1, .5, 3.5); obs.push([x - 2.3, 3.4, x + 2.3, 3.6]); }
+    // 南牆門：回美術館
+    const door = doorway("corridor", 1.8, 2.8, "← 回到美術館"); onWall(door, room, "s", 0, 0, .01); g.add(door); hs.toMuseum = door;
+    // 東牆高窗：夜裡是港口的冷光；結局的清晨換成斜射的暖陽
+    for (const z of [-3.5, 0, 3.5]) {
+      const w = plane(1.4, 2.8, M({ color: 0x000000, emissive: dawn ? 0xffc890 : 0x6a88b0, emissiveIntensity: dawn ? 1.6 : 1.1 }), g);
+      w.position.set(room.W / 2 - .03, 3.6, z); w.rotation.y = -Math.PI / 2;
+      const fr = box(.1, 2.95, 1.55, dark, room.W / 2 - .06, 3.6, z, g); fr.material = dark;
+      box(.12, .06, 1.4, dark, room.W / 2 - .08, 3.6, z, g); box(.12, 2.8, .06, dark, room.W / 2 - .08, 3.6, z, g);
+    }
+    // 燈光
+    g.add(new THREE.HemisphereLight(dawn ? 0x8a7a68 : 0x4a5468, 0x140e0a, dawn ? .9 : .7));
+    for (const [x, z] of [[-3, -1], [3, -1], [0, 3.5]]) { g.add(point(0xffd9a6, 9, [x, 4.8, z], 9)); const ch = cyl(.35, .15, .3, br, 12, g); ch.position.set(x, 5.2, z); const bulb = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 8), M({ color: 0xffe0b0, emissive: 0xffd9a0, emissiveIntensity: 2 })); bulb.position.set(x, 4.95, z); g.add(bulb); }
+    const js = spot(0xffe6c0, 45, [0, 5.6, -2], [0, 1.6, -5.4], .45, .5, true); g.add(js, js.target);
+    const ss = spot(0xfff0d8, 40, [1.5, 5.6, 1.2], [0, 1.2, -1.75], .38, .5, true); g.add(ss, ss.target);
+    if (dawn) {
+      const sun = spot(0xffb070, 140, [9, 5.5, 1], [-2, 0, -1], .5, .7, true); g.add(sun, sun.target);
+      const motes = dust(200, 1, 0, 4, 5, .5, 5); g.add(motes); ticks.push((t) => motes.userData.tick(t));
+    }
+    // 證人走動：被傳喚的人走到證人席，其他人回座
+    ticks.push((t, dt) => {
+      for (const [id, f] of Object.entries(figs)) {
+        f.userData.tick(t, player.x, player.z);
+        const path = f.userData.path; if (!path || !path.length) continue;
+        const tg = path[0], dx = tg[0] - f.position.x, dz = tg[1] - f.position.z, d = Math.hypot(dx, dz);
+        const base = Math.abs(f.position.x) < .7 && f.position.z < -.95 && f.position.z > -2.3 ? .18 : 0; // 站上證人席的踏台
+        if (d > .03) { const st = Math.min(d, (dt || .016) * 1.9); f.position.x += dx / d * st; f.position.z += dz / d * st; f.rotation.y = Math.atan2(dx, dz); f.position.y = base + Math.abs(Math.sin(t * 8)) * .025; }
+        else { f.position.y = base; path.shift(); if (!path.length) f.rotation.y = tg[2]; }
+      }
+    });
+    const r = { room, group: g, hs, obs, ticks, figs, STAND, fog: [0x0c0a08, dawn ? .02 : .03], exposure: dawn ? 2.6 : 3.0,
+      spawn: { default: [-2.6, 2.4, -.5], gallery: [-2.6, 2.4, -.5] } };
+    return r;
+  },
+  courtroom_dawn() { return ROOMS.courtroom(true); },
+  // ---- 尾聲：林月琴的舊畫室（只在結局出現）
+  studio() {
+    const room = { W: 6, D: 6, H: 3.4 };
+    const g = shell(room, { H: room.H, floor: M({ map: T.planks("#4a3420"), roughness: .7 }), wall: M({ map: T.plaster("#4a443a", false), roughness: .95 }), ceil: M({ color: 0x2a241c }) });
+    const hs = {}, obs = [], ticks = [];
+    const wood = M({ map: T.wood("#6a4a2a"), roughness: .8 });
+    // 畫架上的原作，清漆下的女子在晨光裡淡淡浮現
+    const easel = new THREE.Group();
+    for (const x of [-.45, .45]) { const l = box(.06, 2, .06, wood, x, 1, 0, easel); l.rotation.z = x > 0 ? -.08 : .08; }
+    box(1.2, .05, .14, wood, 0, .85, .05, easel);
+    const art = frame(1.4, .95, imgTex("v3/tex/painting.jpg"), M({ color: 0x3a2a1a }), .04, .05); art.position.set(0, 1.38, .03); art.rotation.x = -.06; easel.add(art);
+    const lady = plane(.5, .85, new THREE.MeshBasicMaterial({ map: imgTex("assets/v2/fx/ghost_silhouette.png"), transparent: true, opacity: .14, depthWrite: false, blending: THREE.AdditiveBlending }), art); lady.position.set(.42, -.05, .03);
+    const cloth = box(1.5, .5, .04, M({ color: 0xcfc6b4, roughness: 1 }), 0, .62, .12, easel); cloth.rotation.x = .25;
+    easel.position.set(.3, 0, -1.6); easel.rotation.y = -.15; g.add(easel); hs.easel = easel; obs.push([-.6, -2.2, 1.2, -1]);
+    // 工作桌、顏料、舊照片
+    const tbl = new THREE.Group(); box(1.4, .06, .7, wood, 0, .78, 0, tbl); for (const [x, z] of [[-.65, -.3], [.65, -.3], [-.65, .3], [.65, .3]]) box(.05, .78, .05, wood, x, .39, z, tbl);
+    const cols = [0x8a2a1a, 0x2a4a7a, 0xd8b25a, 0x2a5a3a, 0xe8e0d0];
+    cols.forEach((c, i) => { const tube = cyl(.025, .025, .14, M({ color: c, roughness: .5 }), 8, tbl); tube.rotation.z = Math.PI / 2; tube.position.set(-.5 + i * .12, .83, .1); });
+    const photo = frame(.22, .3, T.paper("photo", 0, ""), M({ color: 0x2a1a0a }), .02, .03); photo.position.set(.45, .95, -.2); photo.rotation.x = -.3; tbl.add(photo);
+    tbl.position.set(-1.9, 0, -1.5); tbl.rotation.y = .4; g.add(tbl); obs.push([-2.8, -2.1, -1, -.9]);
+    // 斜屋頂天窗的晨光
+    const win = plane(1.6, 1.2, M({ color: 0x000000, emissive: 0xffd2a0, emissiveIntensity: 1.8 }), g); win.position.set(1.6, 2.6, -room.D / 2 + .03);
+    const sun = spot(0xffc488, 90, [1.8, 3.3, -2.6], [.3, .6, -1.4], .55, .8, true); g.add(sun, sun.target);
+    g.add(new THREE.HemisphereLight(0x8a7a66, 0x1a140e, 1.0), point(0xffd9b0, 4, [-1.5, 2.6, 1], 6));
+    const motes = dust(180, .8, -1.6, 1.4, 1.2, .4, 3); g.add(motes); ticks.push((t) => motes.userData.tick(t));
+    return { room, group: g, hs, obs, ticks, fog: [0x14100c, .04], exposure: 2.6, spawn: { default: [0, 2, 0] } };
+  },
   curator_office() {
     const room = { W: 7, D: 6, H: 3.2 };
     const g = shell(room, { H: room.H, floor: M({ map: T.planks("#2e1d12"), roughness: .55 }), wall: M({ map: T.plaster("#1f2a2c"), roughness: .9 }), ceil: M({ color: 0x0d1011 }), wainscot: M({ map: T.wood("#21160e") }) });
@@ -916,6 +1036,33 @@ const titleCard = document.createElement("div"); titleCard.className = "cine-tit
 const bars = document.createElement("div"); bars.className = "letterbox"; bars.innerHTML = "<i></i><i></i>"; stage.append(bars);
 
 
+// ---------------------------------------------------------------- 法庭：傳喚證人、鏡頭定格、異議的閃光
+let hold = null;
+// 證人席只能從後方開口進出，避免穿過欄杆
+function courtCall(wid) {
+  const r = built.courtroom; if (!r) return;
+  for (const [id, f] of Object.entries(r.figs)) {
+    if (id === "judge") continue;
+    const p = f.position, atStand = Math.abs(p.x - r.STAND[0]) < .3 && Math.abs(p.z - r.STAND[1]) < .3, h = f.userData.home;
+    if (id === wid && !atStand) f.userData.path = [[-1.4, -2.8, 0], [0, -2.8, 0], [r.STAND[0], r.STAND[1], 0]];
+    else if (id !== wid && (atStand || Math.hypot(p.x - h[0], p.z - h[1]) > .05)) f.userData.path = [[0, -2.8, 0], [-1.4, -2.8, 0], [h[0], h[1], h[2]]];
+  }
+}
+const HOLDS = { ask: { pos: [.75, 1.7, .3], look: [.2, 1.55, -1.75] }, challenge: { pos: [-2.6, 1.8, 2.6], look: [0, 1.3, -1.9] }, verdict: { pos: [0, 1.7, 1.8], look: [0, 2.2, -5.3] } };
+function courtView(kind) {
+  if (!kind) {
+    if (hold) { const from = hold; hold = null; runCine(from, pose(), 700, ease.inOut).then(() => { view.snap = true; }); }
+    return;
+  }
+  const h = HOLDS[kind], to = camPose(h.pos, h.look, baseFov());
+  const from = hold || { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: view.yaw, pitch: view.pitch, fov: camera.fov };
+  hold = to; runCine(from, to, 900, ease.inOut);
+}
+async function punch(kind) {
+  if (kind === "hit") { fx.flash = .45; if (hold && !reduced) { const h = hold; await runCine(h, { ...h, fov: h.fov - 12 }, 160, ease.out); await runCine({ ...h, fov: h.fov - 12 }, h, 520, ease.inOut); } }
+  else fx.red = .35;
+}
+
 // ---------------------------------------------------------------- 過場動畫（序章、結局）
 // shots：[{ room, cam: [[x,y,z],[x,y,z]], look: [[x,y,z],[x,y,z]] 或 [x,y,z], dur, fov, chapter, title, text, caption,
 //          ghost: [起,迄], torch, actor: { from: [x,z], to: [x,z], at: 0~1 開始, until: 0~1 走到 }, move: { hid, by: [dx,dz] }, items: [hid] }]
@@ -965,11 +1112,17 @@ async function cutscene(shots) {
     if (cut.skipped) break;
     if (roomId !== sh.room || !current) window.WORLD.show(sh.room, [], null);
     const r = current;
-    for (const [hid, o] of Object.entries(r.hs)) { if (hid.startsWith("npc")) o.visible = false; if (o.userData.glint) { o.visible = (sh.items || []).includes(hid); o.userData.glint.visible = (sh.glint || []).includes(hid); } }
-    if (cut.figure) { cut.figure.removeFromParent(); cut.figure = null; }
-    if (sh.actor) { cut.figure = shadowFigure(); cut.figure.position.set(sh.actor.from[0], 0, sh.actor.from[1]); r.group.add(cut.figure); }
+    for (const [hid, o] of Object.entries(r.hs)) { if (hid.startsWith("npc") || (sh.hide || []).includes(hid)) o.visible = false; if (o.userData.glint) { o.visible = (sh.items || []).includes(hid); o.userData.glint.visible = (sh.glint || []).includes(hid); } }
+    if (cut.figure && cut.ownFigure) cut.figure.removeFromParent();
+    cut.figure = null; cut.ownFigure = false;
+    for (const [hid, [x, z, yaw]] of Object.entries(sh.place || {})) { const o = r.hs[hid]; cut.moved.push([o, o.position.clone(), o.rotation.y]); o.position.set(x, hid.startsWith("w_") && Math.abs(x) < .7 && z < -.95 && z > -2.3 ? .18 : 0, z); o.rotation.y = yaw; if (o.userData.path !== undefined) o.userData.path = null; }
+    if (sh.actor) {
+      if (sh.actor.hid) { const o = r.hs[sh.actor.hid]; cut.moved.push([o, o.position.clone(), o.rotation.y]); o.userData.path = null; cut.figure = o; }
+      else { cut.figure = shadowFigure(); cut.ownFigure = true; r.group.add(cut.figure); }
+      cut.figure.position.set(sh.actor.from[0], 0, sh.actor.from[1]);
+    }
     cut.moveObj = null;
-    if (sh.move) { const o = r.hs[sh.move.hid]; cut.moved.push([o, o.position.clone()]); cut.moveObj = o; cut.moveFrom = o.position.clone(); }
+    if (sh.move) { const o = r.hs[sh.move.hid]; cut.moved.push([o, o.position.clone(), undefined]); cut.moveObj = o; cut.moveFrom = o.position.clone(); }
     cut.torch = !!sh.torch; cut.ghost = sh.ghost ? sh.ghost[0] : 0;
     const look = Array.isArray(sh.look[0]) ? sh.look : [sh.look, sh.look], fov = sh.fov || baseFov();
     const from = camPose(sh.cam[0], look[0], fov + 4), to = camPose(sh.cam[1], look[1], fov);
@@ -984,8 +1137,8 @@ async function cutscene(shots) {
   // 收尾：清掉剪影、還原搬動過的物件，交回給遊戲
   fade.classList.add("on");
   if (cine) { cine = null; camera.fov = baseFov(); camera.updateProjectionMatrix(); }
-  if (cut.figure) cut.figure.removeFromParent();
-  for (const [o, p] of cut.moved) o.position.copy(p);
+  if (cut.figure && cut.ownFigure) cut.figure.removeFromParent();
+  for (const [o, p, ry] of cut.moved) { o.position.copy(p); if (ry !== undefined) o.rotation.y = ry; }
   for (const r of Object.values(built)) for (const o of Object.values(r.hs)) if (o.userData.glint) o.userData.glint.visible = true;
   $c(".cut-sub").classList.remove("show");
   cut = null; ghostWas = 0; fx.red = 0; fx.ca = fxBase.ca; fx.grain = fxBase.grain;
@@ -1002,7 +1155,7 @@ const perf = { n: 0, sum: 0 };
 function frame_(t) {
   const dt = Math.min(clock.getDelta(), .05), time = clock.elapsedTime;
   // 有視窗（謎題、卷宗、法庭）蓋住或分頁在背景時暫停，省電
-  const covered = !$("overlay").classList.contains("hidden") || !$("title-screen").classList.contains("hidden") || document.hidden;
+  const ov = $("overlay"), covered = (!ov.classList.contains("hidden") && !ov.classList.contains("see3d")) || !$("title-screen").classList.contains("hidden") || document.hidden;
   if (!current || covered) { paused = true; perf.n = 0; perf.sum = 0; return; }
   // 自動降解析度：連續一秒平均低於約 45 fps 就把解析度調低一階，避免畫面一頓一頓（看起來像在抖）
   if (!cine) { perf.sum += dt; if (++perf.n >= 60) { const avg = perf.sum / perf.n; perf.n = 0; perf.sum = 0; if (avg > 1 / 45 && curPR > minPR) { curPR = Math.max(minPR, curPR - .25); renderer.setPixelRatio(curPR); resize(); } } }
@@ -1024,7 +1177,18 @@ function frame_(t) {
   } else if (!busy && autoWalk) {
     const dx = autoWalk.x - player.x, dz = autoWalk.z - player.z, d = Math.hypot(dx, dz);
     if (d < .08) { const then = autoWalk.then; autoWalk = null; then && then(); }
-    else { const step = Math.min(d, speed * 1.1 * dt); mx = dx / d * step; mz = dz / d * step; if (d > .4) { const target = Math.atan2(-dx, -dz); let diff = target - player.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); player.yaw += diff * Math.min(1, dt * 4); } }
+    else {
+      const step = Math.min(d, speed * 1.1 * dt), ux = dx / d, uz = dz / d;
+      // 擋路時沿著障礙物繞過去（固定往同一側轉，避免左右抖）
+      const tryDir = (ang) => { const c = Math.cos(ang), sn = Math.sin(ang), vx = ux * c - uz * sn, vz = ux * sn + uz * c; const [nx, nz] = collide(player.x + vx * step, player.z + vz * step); return [nx - player.x, nz - player.z]; };
+      let [ax, az] = tryDir(0);
+      if (Math.hypot(ax, az) < step * .5) {
+        if (!autoWalk.side) { const p1 = tryDir(1.1), p2 = tryDir(-1.1); autoWalk.side = Math.hypot(...p1) >= Math.hypot(...p2) ? 1 : -1; }
+        for (const ang of [.6, 1.1, 1.57]) { const r2 = tryDir(ang * autoWalk.side); if (Math.hypot(...r2) > step * .5) { [ax, az] = r2; break; } }
+      } else autoWalk.side = 0;
+      mx = ax; mz = az;
+      autoWalk.t = (autoWalk.t || 0) + dt; if (autoWalk.t > 7) { const then = autoWalk.then; autoWalk = null; then && then(); mx = mz = 0; }
+      if (d > .4) { const target = Math.atan2(-dx, -dz); let diff = target - player.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); player.yaw += diff * Math.min(1, dt * 4); } }
   }
   if (mx || mz) {
     const before = [player.x, player.z];
@@ -1041,9 +1205,10 @@ function frame_(t) {
     const kp = 1 - Math.exp(-dt * 22), kr = 1 - Math.exp(-dt * 26);
     view.x += (player.x - view.x) * kp; view.z += (player.z - view.z) * kp;
     view.yaw = lerpAngle(view.yaw, player.yaw, kr); view.pitch += (player.pitch - view.pitch) * kr;
-    camera.position.set(view.x, player.eye + bob, view.z);
-    camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
+    if (hold) { camera.position.set(hold.x, hold.y, hold.z); camera.rotation.set(hold.pitch, hold.yaw, 0, "YXZ"); }
+    else { camera.position.set(view.x, player.eye + bob, view.z); camera.rotation.set(view.pitch, view.yaw, 0, "YXZ"); }
   } else view.snap = true;
+  if (!cut) { fx.flash = fx.flash > .002 ? fx.flash * Math.exp(-dt * 5) : 0; if (roomId !== "gallery") fx.red = fx.red > .002 ? fx.red * Math.exp(-dt * 3) : 0; }
   if (shake > .0005) { camera.position.y += Math.sin(time * 31) * shake; camera.rotation.z += Math.sin(time * 23) * shake; shake *= Math.exp(-dt * 6); }
   updateFlyers(dt); updateTorch(dt);
   for (const fn of current.ticks) fn(time, dt);
@@ -1076,7 +1241,7 @@ window.WORLD = {
       scene.environment = r.env; scene.environmentIntensity = .9;
       const sp = r.spawn[from] || r.spawn.default;
       Object.assign(player, { x: sp[0], z: sp[1], yaw: sp[2] ?? 0, pitch: -.05 }); view.snap = true;
-      autoWalk = null; setHover(null); label.classList.add("hidden");
+      autoWalk = null; hold = null; setHover(null); label.classList.add("hidden");
       help.classList.remove("fade"); void help.offsetWidth; help.classList.add("fade");
     }
     active.clear();
@@ -1086,7 +1251,7 @@ window.WORLD = {
     for (const [hid, obj] of Object.entries(r.hs)) if (!obj.visible && !obj.userData.glint) obj.visible = true;
   },
   setBusy(v) { busy = v; if (v) { autoWalk = null; keys.clear(); } },
-  leave, enter, cutscene,
+  leave, enter, cutscene, courtCall, courtView, punch,
   // 測試用：目前站位、可互動物件、把某個熱區物件投影到畫面座標
   debug: {
     get pr() { return curPR; },
