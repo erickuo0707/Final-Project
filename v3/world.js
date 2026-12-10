@@ -13,7 +13,8 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // ---------------------------------------------------------------- 渲染器
 const stage = $("stage");
 const renderer = new THREE.WebGLRenderer({ antialias: !coarse, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, coarse ? 2 : 2));
+const maxPR = Math.min(devicePixelRatio || 1, 2), minPR = Math.min(maxPR, coarse ? .75 : 1);
+let curPR = maxPR; renderer.setPixelRatio(curPR);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.5;
@@ -439,7 +440,7 @@ const ROOMS = {
       if (cut) a = cut.ghost; // 過場動畫自己控制人影
       ghost.material.opacity = a * .55; side.intensity = a * 26; key.intensity = 70 - a * 30;
       ghostEvent(a);
-      ghost.position.x = .55 + Math.sin(t * 1.7) * .01 * a;
+      ghost.position.x = .55;
     });
     return { room, group: g, hs, obs, ticks, fog: [0x07090d, .03], exposure: 3.6, spawn: { default: [0, 3.4, 0], security: [4.6, 2.2, .6], curator_office: [-4.6, .5, -.7] } };
   },
@@ -897,7 +898,6 @@ function ghostEvent(a) {
   if (a > 0 && ghostWas === 0) window.dispatchEvent(new Event("world-ghost"));
   ghostWas = a;
   fx.red = a * .3; fx.ca = fxBase.ca + a * .002; fx.grain = fxBase.grain + a * .006;
-  shake = Math.max(shake, a * .006);
 }
 // 手電筒：選了手電筒或紫外線燈時，房間變暗，光束跟著視線
 const torch = new THREE.SpotLight(0xfff0d8, 0, 14, .38, .55, 1.6); torch.castShadow = false;
@@ -996,11 +996,14 @@ async function cutscene(shots) {
 // ---------------------------------------------------------------- 每格更新
 const clock = new THREE.Clock();
 let paused = false;
+const perf = { n: 0, sum: 0 };
 function frame_(t) {
   const dt = Math.min(clock.getDelta(), .05), time = clock.elapsedTime;
   // 有視窗（謎題、卷宗、法庭）蓋住或分頁在背景時暫停，省電
   const covered = !$("overlay").classList.contains("hidden") || !$("title-screen").classList.contains("hidden") || document.hidden;
-  if (!current || covered) { paused = true; return; }
+  if (!current || covered) { paused = true; perf.n = 0; perf.sum = 0; return; }
+  // 自動降解析度：連續一秒平均低於約 45 fps 就把解析度調低一階，避免畫面一頓一頓（看起來像在抖）
+  if (!cine) { perf.sum += dt; if (++perf.n >= 60) { const avg = perf.sum / perf.n; perf.n = 0; perf.sum = 0; if (avg > 1 / 45 && curPR > minPR) { curPR = Math.max(minPR, curPR - .25); renderer.setPixelRatio(curPR); resize(); } } }
   paused = false;
   let fwd = 0, side = 0, turn = 0;
   if (keys.has("w") || keys.has("arrowup")) fwd += 1;
@@ -1084,6 +1087,7 @@ window.WORLD = {
   leave, enter, cutscene,
   // 測試用：目前站位、可互動物件、把某個熱區物件投影到畫面座標
   debug: {
+    get pr() { return curPR; },
     get player() { return { ...player }; }, get room() { return roomId; }, get walking() { return autoWalk && { x: autoWalk.x, z: autoWalk.z }; }, get busy() { return busy; },
     screenOf(hid) { const o = current?.hs[hid]; if (!o) return null; const p = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).project(camera), r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, front: p.z < 1 }; },
     activate(hid) { const o = current?.hs[hid]; if (o && active.has(o)) { lastActivated = o; active.get(o).act(); return true; } return false; },
