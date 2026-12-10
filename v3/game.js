@@ -1204,23 +1204,33 @@
     $("overlay-box").querySelector("[data-close]").focus({ preventScroll: true });
   }
   function showPatrolMap() {
+    // 位置是相對於平面圖圖片的百分比：三層樓由上到下，每層左右兩個房間，中間是樓梯
     const floors = [
-      { floor: "2F", place: "B 展廳", top: 18, detail: "保全在 19:05 才巡到 B 展廳。" },
-      { floor: "1F", place: "保全中控區", top: 41, detail: "你現在位於這一層，平面圖就掛在保全中控區。" },
-      { floor: "B1", place: "器材室", top: 64, detail: "清潔員王冠宇當晚在 B1 器材室當班。" },
+      { floor: "2F", top: 18.3, rooms: ["B 展廳", "策展人辦公室"], detail: "保全在 19:05 才巡到 B 展廳。" },
+      { floor: "1F", top: 41.8, rooms: ["保全中控區", "西側裝卸區"], detail: "你現在在這一層，平面圖就掛在保全中控區。", here: 0 },
+      { floor: "B1", top: 64.8, rooms: ["器材室", "修復室 R-07"], detail: "清潔員王冠宇當晚在 B1 器材室當班。" },
     ];
-    openOverlay(`<section class="patrol-map" aria-labelledby="patrol-heading">
+    const H = 20.2;
+    const labels = floors.map((f, i) => `
+      <span class="pm-dim" data-f="${i}" style="top:${f.top - 1.5}%;height:${H + 3}%"></span>
+      <span class="pm-floor" data-f="${i}" style="top:${f.top + H / 2}%">${f.floor}</span>
+      ${f.rooms.map((r, k) => `<span class="pm-room${f.here === k ? " here" : ""}" data-f="${i}" style="top:${f.top + 1.6}%;left:${k ? 56.6 : 23.2}%">${r}${f.here === k ? "<i>你在這裡</i>" : ""}</span>`).join("")}`).join("");
+    openOverlay(`<section class="patrol-map pm2" aria-labelledby="patrol-heading">
       <header class="patrol-header"><h2 id="patrol-heading">夜班巡邏平面圖</h2>${closeBtn()}</header>
       <div class="patrol-layout">
         <div class="patrol-plan">
-          <img src="${asset("assets/v2/closeup_patrol_map.png")}" alt="由上到下依序是二樓、一樓和地下一樓。紅色虛線標出巡邏路線。">
-          <span class="patrol-highlight" aria-hidden="true"></span>
+          <div class="pm-canvas">
+            <img src="${asset("assets/v2/closeup_patrol_map.png")}" alt="由上到下依序是二樓、一樓和地下一樓。紅色虛線標出巡邏路線。">
+            <span class="patrol-highlight" aria-hidden="true" style="top:${floors[0].top}%;height:${H}%"></span>
+            <div class="pm-labels" aria-hidden="true">${labels}</div>
+          </div>
         </div>
         <div class="patrol-notes">
           <div class="patrol-floors" role="group" aria-label="選擇樓層">
-            ${floors.map(({ floor, place }, i) => `<button type="button" data-floor="${i}" aria-pressed="${i === 0}"><span>${floor}</span><b>${place}</b></button>`).join("")}
+            ${floors.map(({ floor, rooms }, i) => `<button type="button" data-floor="${i}" aria-pressed="${i === 0}"><span>${floor}</span><b>${rooms.join("・")}</b></button>`).join("")}
           </div>
           <p class="patrol-detail" role="status">${floors[0].detail}</p>
+          <p class="pm-legend"><i></i>紅色虛線：保全的巡邏路線</p>
         </div>
       </div>
     </section>`, "wide patrol-overlay");
@@ -1230,12 +1240,14 @@
     const hideImage = () => { plan.hidden = true; };
     img.addEventListener("error", hideImage, { once: true });
     if (img.complete && !img.naturalWidth) hideImage();
-    buttons.forEach((button, i) => button.addEventListener("click", () => {
-      if (button.getAttribute("aria-pressed") === "true") return;
-      buttons.forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
+    const pickFloor = (i) => {
+      buttons.forEach((other, k) => other.setAttribute("aria-pressed", String(k === i)));
       highlight.style.top = `${floors[i].top}%`;
-      detail.textContent = floors[i].detail;
-    }));
+      box.querySelectorAll(".pm-labels [data-f]").forEach((el) => el.classList.toggle("on", +el.dataset.f === i));
+      detail.textContent = floors[i].detail; detail.classList.remove("flash"); void detail.offsetWidth; detail.classList.add("flash");
+    };
+    buttons.forEach((button, i) => button.addEventListener("click", () => { if (button.getAttribute("aria-pressed") !== "true") pickFloor(i); }));
+    pickFloor(0);
     buttons[0].focus({ preventScroll: true });
   }
 

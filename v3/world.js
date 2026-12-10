@@ -635,6 +635,7 @@ const ROOMS = {
     // 北牆：巡邏平面圖
     const map = frame(2.4, 1.5, imgTex("v3/tex/patrol_map.jpg"), M({ color: 0x2b1b14, roughness: .6 }), .05, .07);
     onWall(map, room, "n", 0, 1.75, .03); g.add(map); hs.board = map;
+    map.traverse((m) => { if (m.material?.map) { m.material = m.material.clone(); m.material.color.setScalar(.62); m.material.roughness = .8; } }); // 投射燈下不要白成一片
     // 左：監控主機桌（兩台螢幕播放監視器畫面）＋抽屜
     const desk = new THREE.Group(), dm = M({ map: T.wood("#2a1c14"), roughness: .55 });
     box(2.4, .06, .9, dm, 0, .76, 0, desk); box(.9, .72, .85, dm, -.7, .38, 0, desk);
@@ -671,7 +672,7 @@ const ROOMS = {
     // 燈光：天花板日光燈（微閃）＋警報面板旁的紅光
     const tube = box(1.6, .05, .12, M({ color: 0xffffff, emissive: 0xdfeaff, emissiveIntensity: .6 }), 0, 3.15, -1, g);
     const fl = point(0xdfe8ff, 9, [0, 2.9, -1], 9); g.add(fl);
-    const key = spot(0xfff0d0, 30, [0, 3.1, -1.8], [0, 1.7, -4], .55, .6, true); g.add(key, key.target);
+    const key = spot(0xfff0d0, 13, [0, 3.1, -1.8], [0, 1.7, -4], .55, .6, true); g.add(key, key.target);
     g.add(new THREE.HemisphereLight(0x50605c, 0x0a0908, .5), point(0xff3a2a, 1.2, [2.7, 1.5, -3.6], 3));
     ticks.push((t) => { const f = Math.sin(t * 37) > .985 ? .8 : 1; fl.intensity = 9 * f; tube.material.emissiveIntensity = .6 * f; });
     return { room, group: g, hs, obs, ticks, fog: [0x0a0e0e, .05], spawn: { default: [0, 2.6, 0], gallery: [3.4, .3, .8], basement: [-1.6, 2.9, 0], loading_dock: [-3.4, .2, -.6] } };
