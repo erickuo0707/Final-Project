@@ -168,6 +168,15 @@
     return { start, stop };
   })();
 
+  // 3D 版音效：開門的吱呀聲、腳步、18:42 心跳
+  function creak() { tone(180, 0.35, "sawtooth", 0.012); tone(140, 0.4, "sawtooth", 0.01, 0.12); tone(95, 0.3, "triangle", 0.03, 0.3); }
+  let stepSide = 0;
+  window.addEventListener("world-step", () => { stepSide = -stepSide || 0.3; tone(stepSide > 0 ? 96 : 88, 0.07, "triangle", 0.03, 0, stepSide); });
+  window.addEventListener("world-ghost", () => {
+    for (let i = 0; i < 4; i++) { tone(58, 0.16, "sine", 0.12, i * 0.95); tone(50, 0.2, "sine", 0.09, i * 0.95 + 0.22); }
+    tone(330, 2.6, "sine", 0.012, 0.3); tone(349, 2.6, "sine", 0.01, 0.3); // 不協和的高音嗡鳴
+  });
+
   const sfx = {
     pick: () => { tone(660, 0.12, "triangle"); tone(990, 0.18, "triangle", 0.06, 0.08); },
     deny: () => tone(140, 0.25, "sawtooth", 0.05),
@@ -274,9 +283,10 @@
   const FLOOR = { gallery: "2F", curator_office: "2F", security: "1F", loading_dock: "1F", basement: "B1", restoration: "B1" };
 
   // ---------------- 熱區行為 ----------------
+  let lastTaken = null;
   function take(item, f, text) {
     if (flag(f)) return;
-    setFlag(f); S.inventory.push(item); sfx.pick();
+    setFlag(f); S.inventory.push(item); sfx.pick(); lastTaken = item;
     narrate(`獲得「${ITEMS[item].name}」。${text}`);
     render();
   }
@@ -401,8 +411,14 @@
       render();
       sc.enter?.();
     };
-    if (previous === id || !animateEffects() || !$("stage").animate) return arrive();
-    return transitionScene(direction, arrive).catch(() => {});
+    // 第一次以 3D 進入某個房間：電影黑邊＋房名字卡＋緩慢環視
+    const first = !flag("seen3d_" + id); setFlag("seen3d_" + id);
+    if (previous === id || !animateEffects() || !$("stage").animate) {
+      arrive();
+      if (first && animateEffects()) { busy = true; window.WORLD?.setBusy(true); Promise.resolve(window.WORLD?.enter("forward", true, sc.name)).finally(() => { busy = false; window.WORLD?.setBusy(false); }); }
+      return;
+    }
+    return transitionScene(direction, arrive, first, sc.name).catch(() => {});
   }
 
   // ---------------- 介面：敘事字條 ----------------
@@ -421,18 +437,24 @@
   let busy = false;
   let arrivedFrom = null;
   // 3D 版轉場：黑幕淡入 → 換房間（站在對應的門口）→ 黑幕淡出；上下樓梯多兩聲腳步
-  async function transitionScene(direction, arrive) {
+  async function transitionScene(direction, arrive, first = false, name = "") {
     const veil = $("stage").querySelector(".walk-veil");
     const stairs = direction === "up" || direction === "down";
     busy = true; window.WORLD?.setBusy(true);
     try {
-      tone(stairs ? 104 : 119, 0.11, "triangle", 0.052, 0.045);
-      tone(stairs ? 93 : 102, 0.12, "triangle", 0.043, 0.22);
-      if (stairs) { tone(89, 0.17, "triangle", 0.013, 0.36); tone(84, 0.18, "triangle", 0.012, 0.5); }
-      await veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: stairs ? 420 : 300, easing: "ease-in", fill: "forwards" }).finished;
+      // 1. 走向門口（門片轉開、鏡頭穿過門洞），最後一小段蓋上黑幕
+      if (direction !== "map") { creak(); }
+      const leaving = direction === "map" ? Promise.resolve() : Promise.resolve(window.WORLD?.leave(direction));
+      const veilIn = new Promise((r) => setTimeout(r, direction === "map" ? 0 : stairs ? 520 : 420))
+        .then(() => veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-in", fill: "forwards" }).finished);
+      [stairs ? 104 : 119, stairs ? 93 : 102, stairs ? 89 : 0, stairs ? 84 : 0].forEach((f, i) => f && tone(f, 0.12, "triangle", 0.045, 0.05 + i * 0.2));
+      await Promise.all([leaving, veilIn]);
+      // 2. 在黑幕下換房間
       arrive();
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      await veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: "ease-out", fill: "forwards" }).finished;
+      // 3. 從門口往內推到站位（第一次來則是電影式環視），同時拉開黑幕
+      const entering = Promise.resolve(window.WORLD?.enter(direction === "map" ? "forward" : direction, first, name));
+      await Promise.all([entering, veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, easing: "ease-out", fill: "forwards" }).finished]);
     } finally {
       veil.getAnimations().forEach((a) => a.cancel());
       busy = false; window.WORLD?.setBusy(false);
@@ -480,7 +502,7 @@
     for (let i = 0; i < total; i++) {
       const id = S.inventory[i];
       const b = document.createElement("button");
-      b.className = "slot" + (id && S.selected === id ? " selected" : "") + (id ? "" : " empty");
+      b.className = "slot" + (id && S.selected === id ? " selected" : "") + (id ? "" : " empty") + (id && id === lastTaken ? " fresh" : "");
       if (id) {
         // 若 assets/v2/item_<id>.png 存在就顯示美術圖，否則退回 emoji
         b.innerHTML = `<img class="slot-img" src="${asset(`assets/v2/item_${id}.png`)}" alt="" onerror="this.remove()"/><span class="slot-icon">${ITEMS[id].icon}</span>`;
@@ -494,6 +516,7 @@
       } else { b.disabled = true; }
       slots.appendChild(b);
     }
+    if (lastTaken) setTimeout(() => { lastTaken = null; }, 50); // 「剛撿到」的跳動只播一次
     const lbl = $("item-label");
     if (S.selected) {
       const partner = RECIPES.find(({ a, b }) => (a === S.selected && has(b)) || (b === S.selected && has(a)));

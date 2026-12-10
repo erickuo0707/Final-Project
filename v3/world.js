@@ -27,9 +27,69 @@ const scene = new THREE.Scene();
 const raycaster = new THREE.Raycaster();
 const pmrem = new THREE.PMREMGenerator(renderer);
 
+// ---------------------------------------------------------------- 後製：泛光、色差、暗角、底片顆粒、色調映射
+// 場景先畫到浮點緩衝，再經過亮部擷取＋兩層模糊做泛光，最後合成時做 ACES 色調映射與鏡頭效果
+const PP_ON = !new URLSearchParams(location.search).has("nopp");
+const fx = { bloom: .7, ca: .0012, vignette: .5, grain: .012, exposure: 2.1, red: 0, shake: 0, flash: 0 }; // 演出時會動態調整
+const rtScene = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: coarse ? 0 : 4 });
+const rtHalf = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
+const rtQuarter = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
+const ppCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), ppScene = new THREE.Scene();
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; ppScene.add(quad);
+const VS = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }";
+const brightMat = new THREE.ShaderMaterial({ vertexShader: VS, uniforms: { t: { value: null } },
+  fragmentShader: "uniform sampler2D t; varying vec2 vUv; void main(){ vec3 c = texture2D(t, vUv).rgb; float l = dot(c, vec3(.2126,.7152,.0722)); gl_FragColor = vec4(c * smoothstep(.55, 1.6, l), 1.); }" });
+const blurMat = new THREE.ShaderMaterial({ vertexShader: VS, uniforms: { t: { value: null }, dir: { value: new THREE.Vector2() } },
+  fragmentShader: `uniform sampler2D t; uniform vec2 dir; varying vec2 vUv;
+  void main(){ vec3 c = texture2D(t, vUv).rgb * .227;
+    c += (texture2D(t, vUv + dir * 1.38).rgb + texture2D(t, vUv - dir * 1.38).rgb) * .316;
+    c += (texture2D(t, vUv + dir * 3.23).rgb + texture2D(t, vUv - dir * 3.23).rgb) * .07;
+    gl_FragColor = vec4(c, 1.); }` });
+const compMat = new THREE.ShaderMaterial({ vertexShader: VS,
+  uniforms: { tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, res: { value: new THREE.Vector2() }, time: { value: 0 },
+    bloom: { value: 0 }, ca: { value: 0 }, vignette: { value: 0 }, grain: { value: 0 }, exposure: { value: 1 }, red: { value: 0 }, flash: { value: 0 } },
+  fragmentShader: `uniform sampler2D tScene, tB1, tB2; uniform vec2 res; uniform float time, bloom, ca, vignette, grain, exposure, red, flash; varying vec2 vUv;
+  vec3 RRT(vec3 v){ vec3 a = v*(v+.0245786)-.000090537; vec3 b = v*(.983729*v+.4329510)+.238081; return a/b; }
+  vec3 aces(vec3 c){ const mat3 I = mat3(vec3(.59719,.07600,.02840),vec3(.35458,.90834,.13383),vec3(.04823,.01566,.83777));
+    const mat3 O = mat3(vec3(1.60475,-.10208,-.00327),vec3(-.53108,1.10813,-.07276),vec3(-.07367,-.00605,1.07602));
+    c *= 1. / .6; c = O * RRT(I * c); return clamp(c, 0., 1.); }
+  vec3 srgb(vec3 c){ return mix(c * 12.92, pow(c, vec3(1. / 2.4)) * 1.055 - .055, step(vec3(.0031308), c)); }
+  float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  void main(){
+    vec2 d = vUv - .5; float r = length(d);
+    vec2 off = d * r * ca * 6.;
+    vec3 c = vec3(texture2D(tScene, vUv + off).r, texture2D(tScene, vUv).g, texture2D(tScene, vUv - off).b);
+    c += (texture2D(tB1, vUv).rgb * .7 + texture2D(tB2, vUv).rgb * .9) * bloom;
+    c = aces(c * exposure);
+    c = mix(c, c * vec3(1.25, .55, .5), red);
+    c += flash;
+    c *= mix(1., smoothstep(.85, .2, r), vignette);
+    c += (hash(vUv * res + fract(time * 13.7)) - .5) * grain;
+    gl_FragColor = vec4(srgb(clamp(c, 0., 1.)), 1.); }` });
+function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(ppScene, ppCam); }
+function renderFrame(time) {
+  if (!PP_ON) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+  renderer.setRenderTarget(rtScene); renderer.render(scene, camera);
+  brightMat.uniforms.t.value = rtScene.texture; pass(brightMat, rtHalf[0]);
+  const hw = rtHalf[0].width, hh = rtHalf[0].height, qw = rtQuarter[0].width, qh = rtQuarter[0].height;
+  blurMat.uniforms.t.value = rtHalf[0].texture; blurMat.uniforms.dir.value.set(1 / hw, 0); pass(blurMat, rtHalf[1]);
+  blurMat.uniforms.t.value = rtHalf[1].texture; blurMat.uniforms.dir.value.set(0, 1 / hh); pass(blurMat, rtHalf[0]);
+  blurMat.uniforms.t.value = rtHalf[0].texture; blurMat.uniforms.dir.value.set(1 / qw, 0); pass(blurMat, rtQuarter[1]);
+  blurMat.uniforms.t.value = rtQuarter[1].texture; blurMat.uniforms.dir.value.set(0, 1 / qh); pass(blurMat, rtQuarter[0]);
+  const u = compMat.uniforms;
+  u.tScene.value = rtScene.texture; u.tB1.value = rtHalf[0].texture; u.tB2.value = rtQuarter[0].texture;
+  u.time.value = time; u.bloom.value = fx.bloom; u.ca.value = fx.ca; u.vignette.value = fx.vignette; u.grain.value = fx.grain;
+  u.exposure.value = fx.exposure; u.red.value = fx.red; u.flash.value = fx.flash;
+  pass(compMat, null);
+}
+if (PP_ON) renderer.toneMapping = THREE.NoToneMapping; // 色調映射改在合成時做
+
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
   renderer.setSize(w, h, false);
+  const pr = renderer.getPixelRatio(), W = Math.max(1, Math.floor(w * pr)), H = Math.max(1, Math.floor(h * pr));
+  rtScene.setSize(W, H); rtHalf.forEach((t) => t.setSize(W >> 1, H >> 1)); rtQuarter.forEach((t) => t.setSize(W >> 2, H >> 2));
+  compMat.uniforms.res.value.set(W, H);
   camera.aspect = w / h;
   camera.fov = w / h < 1 ? 82 : 68; // 直立手機視野放寬
   camera.updateProjectionMatrix();
@@ -188,6 +248,13 @@ function frame(w, h, tex, frameMat, depth = .08, border = .12) {
   box(border, h, depth, fm, w / 2 + border / 2, 0, 0, g);
   return g;
 }
+// 會轉開的門片：樞軸在門框左側，轉場時往內打開
+function doorLeaf(w, h, mat) {
+  const pivot = new THREE.Group(); pivot.name = "leaf"; pivot.position.set(-w / 2, 0, .03);
+  box(w, h, .05, mat, w / 2, h / 2, 0, pivot);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(.035, 10, 8), M({ color: 0xc9a560, metalness: .9, roughness: .25 })); knob.position.set(w - .12, h * .48, .05); pivot.add(knob);
+  return pivot;
+}
 // 門洞／拱門／樓梯口：門框＋暗色門洞＋上方標示
 function doorway(kind, w, h, label, { arch = false, frameMat, signBg, signFg } = {}) {
   const g = new THREE.Group();
@@ -340,7 +407,8 @@ const ROOMS = {
     // 燈光：畫作上方暖色投射燈（帶陰影）＋冷色環境光
     const key = spot(0xffd9a6, 70, [0, 4.6, -2.2], [0, 2.3, -5], .42, .55, true); g.add(key, key.target);
     g.add(new THREE.HemisphereLight(0x4a5a78, 0x0b0908, .55));
-    for (const x of [-4, 4]) { const s = spot(0xc8d4ff, 14, [x, 4.6, 0], [x * 1.2, 1.5, -5], .6, .8); g.add(s, s.target); }
+    for (const x of [-4, 4]) { const s = spot(0xc8d4ff, 34, [x, 4.6, 0], [x * 1.2, 1.5, -5], .6, .8); g.add(s, s.target); }
+    for (const [x, z, tx, tz] of [[-3.5, 1, -6, 1], [3.5, 1, 6, -1], [0, 2, 0, 5]]) { const w = spot(0xaebde0, 22, [x, 4.7, z], [tx, 1.2, tz], .8, 1); g.add(w, w.target); } // 牆面洗牆燈
     const side = spot(0x9ab4ff, 0, [5.5, 3.2, -1], [0, 2.3, -5], .35, .7); g.add(side, side.target); // 18:42 的側光
     const motes = dust(160, 0, -3.6, 1.6, 1, .5, 4.4); g.add(motes);
     // 周伯：展廳西南角
@@ -352,6 +420,7 @@ const ROOMS = {
       motes.userData.tick(t);
       const c = (t - 6) % 18, a = t < 6 || c > 8 ? 0 : c < 2.5 ? c / 2.5 : c < 5.5 ? 1 : 1 - (c - 5.5) / 2.5;
       ghost.material.opacity = a * .55; side.intensity = a * 26; key.intensity = 70 - a * 30;
+      ghostEvent(a);
       ghost.position.x = .55 + Math.sin(t * 1.7) * .01 * a;
     });
     return { room, group: g, hs, obs, ticks, fog: [0x07090d, .045], spawn: { default: [0, 3.4, 0], security: [4.6, 2.2, .6], curator_office: [-4.6, .5, -.7] } };
@@ -390,7 +459,7 @@ const ROOMS = {
     // 出口：西牆鐵門、南牆樓梯往下、東牆拱門樓梯往上
     const steel = M({ map: T.metal("#4b5257"), metalness: .7, roughness: .45 });
     const toDock = doorway("door", 1.3, 2.3, "← 西側裝卸區", { frameMat: steel });
-    const leaf = box(1.26, 2.26, .05, steel, 0, 1.13, .03); toDock.add(leaf);
+    toDock.add(doorLeaf(1.26, 2.26, steel));
     onWall(toDock, room, "w", .2, 0, .02); g.add(toDock); hs.toDock = toDock;
     const toB1 = doorway("down", 1.5, 2.4, "樓梯 ↓ B1 器材室"); onWall(toB1, room, "s", -1.6, 0, .01); g.add(toB1); hs.toB1 = toB1;
     const toGal = doorway("up", 1.6, 2.6, "樓梯 ↑ 2F 展廳", { arch: true }); onWall(toGal, room, "e", .3, 0, .01); g.add(toGal); hs.toGallery = toGal;
@@ -398,11 +467,11 @@ const ROOMS = {
     const chair = new THREE.Group(); box(.5, .06, .5, M({ color: 0x1b1b1b }), 0, .48, 0, chair); box(.5, .55, .06, M({ color: 0x1b1b1b }), 0, .78, .25, chair); cyl(.03, .03, .45, M({ color: 0x333333, metalness: .7 }), 8, chair).position.y = .23;
     chair.position.set(-2.4, 0, -2.5); chair.rotation.y = .4; g.add(chair);
     // 燈光：天花板日光燈（微閃）＋警報面板旁的紅光
-    const tube = box(1.6, .05, .12, M({ color: 0xffffff, emissive: 0xdfeaff, emissiveIntensity: 1.2 }), 0, 3.15, -1, g);
+    const tube = box(1.6, .05, .12, M({ color: 0xffffff, emissive: 0xdfeaff, emissiveIntensity: .6 }), 0, 3.15, -1, g);
     const fl = point(0xdfe8ff, 9, [0, 2.9, -1], 9); g.add(fl);
     const key = spot(0xfff0d0, 30, [0, 3.1, -1.8], [0, 1.7, -4], .55, .6, true); g.add(key, key.target);
     g.add(new THREE.HemisphereLight(0x50605c, 0x0a0908, .5), point(0xff3a2a, 1.2, [2.7, 1.5, -3.6], 3));
-    ticks.push((t) => { const f = Math.sin(t * 37) > .97 ? .35 : 1; fl.intensity = 9 * f; tube.material.emissiveIntensity = 1.2 * f; });
+    ticks.push((t) => { const f = Math.sin(t * 37) > .97 ? .35 : 1; fl.intensity = 9 * f; tube.material.emissiveIntensity = .6 * f; });
     return { room, group: g, hs, obs, ticks, fog: [0x0a0e0e, .05], spawn: { default: [0, 2.6, 0], gallery: [3.4, .3, .8], basement: [-1.6, 2.9, 0], loading_dock: [-3.4, .2, -.6] } };
   },
 
@@ -474,9 +543,19 @@ const ROOMS = {
     crate.position.set(2.4, 0, -2.6); g.add(crate); hs.crate = crate; obs.push([1.45, -3.2, 3.45, -2]);
     // 阿德：站在恆溫箱前滑手機
     const de = person({ coat: 0x1f2c44, pants: 0x2b2b30, hair: 0x1a1410, h: 1.05, vest: 0xd46a1a, cap: 0x2a3a5a, phone: true });
-    de.position.set(1.3, 0, -1.55); de.rotation.y = .5; g.add(de); hs.npcDe = de; obs.push([.95, -1.9, 1.65, -1.2]);
+    de.position.set(1.3, 0, -1.55); de.rotation.y = .5; g.add(de); hs.npcDe = de;
+    const deBlock = [.95, -1.9, 1.65, -1.2]; obs.push(deBlock);
     g.add(point(0xffc98a, 3, [1.6, 2.4, -.8], 4.5));
-    ticks.push((t) => de.userData.tick(t, player.x, player.z));
+    // 被說服後（deCrate）走到旁邊，讓出恆溫箱
+    ticks.push((t, dt) => {
+      de.userData.tick(t, player.x, player.z);
+      if (window.__v2?.state?.flags?.deCrate) {
+        const tx = -.2, tz = -.2, dx = tx - de.position.x, dz = tz - de.position.z, d = Math.hypot(dx, dz);
+        if (d > .03) { const st = Math.min(d, (dt || .016) * 1.2); de.position.x += dx / d * st; de.position.z += dz / d * st; de.rotation.y += (Math.atan2(dx, dz) - de.rotation.y) * .1; de.position.y = Math.abs(Math.sin(t * 8)) * .02; }
+        else de.position.y = 0;
+        deBlock.splice(0, 4, de.position.x - .35, de.position.z - .35, de.position.x + .35, de.position.z + .35);
+      }
+    });
     // 作業台＋出庫單
     const bench = new THREE.Group(), bm = M({ map: T.metal("#6b7175"), metalness: .6, roughness: .5 });
     box(2, .06, .9, bm, 0, .88, 0, bench); for (const [x, z] of [[-.95, -.4], [.95, -.4], [-.95, .4], [.95, .4]]) box(.05, .88, .05, bm, x, .44, z, bench);
@@ -486,7 +565,7 @@ const ROOMS = {
     clip.position.set(-2.5, .92, -2.25); clip.rotation.y = .25; g.add(clip); hs.manifest = clip;
     // 鐵門 → 中控區
     const st = M({ map: T.metal("#4b5257"), metalness: .7, roughness: .45 });
-    const toSec = doorway("door", 1.3, 2.3, "中控區 →", { frameMat: st }); toSec.add(box(1.26, 2.26, .05, st, 0, 1.13, .03));
+    const toSec = doorway("door", 1.3, 2.3, "中控區 →", { frameMat: st }); toSec.add(doorLeaf(1.26, 2.26, st));
     onWall(toSec, room, "w", 1.5, 0, .02); g.add(toSec); hs.toSecurity = toSec;
     // 棧板與箱子、天車桁架
     for (const [x, z] of [[-4.6, -3.8], [-3.6, -4.1], [5, 2.5]]) { box(.9, .7, .8, M({ map: T.wood("#5a4128"), roughness: 1 }), x, .35, z, g); obs.push([x - .5, z - .45, x + .5, z + .45]); }
@@ -498,7 +577,9 @@ const ROOMS = {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(.06, 10, 8), M({ emissive: 0xffd9a0, emissiveIntensity: 3 })); bulb.position.y = -.08; pend.add(bulb);
     pend.position.set(-2.6, 3.0, -2.3); g.add(pend);
     const pl = spot(0xffc98a, 45, [-2.6, 2.9, -2.3], [-2.6, 0, -2.3], .75, .5, true); g.add(pl, pl.target);
-    g.add(new THREE.HemisphereLight(0x3c4a54, 0x090807, .5), spot(0x9fb8d0, 10, [1.6, .2, -4.6], [1.6, 0, 0], .9, 1));
+    const gap = spot(0x9fb8d0, 10, [1.6, .2, -4.6], [1.6, 0, 0], .9, 1); g.add(new THREE.HemisphereLight(0x3c4a54, 0x090807, .5), gap, gap.target);
+    for (const [x, z] of [[2, -3], [3.5, 1.5], [-2, 2.5]]) { const c = spot(0xcfd8e0, 26, [x, 4.6, z], [x, 0, z - .5], .9, 1); g.add(c, c.target); } // 天車下的工作燈
+    const shL = spot(0xd0dae4, 30, [1.6, 4.5, -1.5], [1.6, 1.8, -5], .7, .8); g.add(shL, shL.target); // 照亮鐵捲門
     for (const x of [-1, 4.4]) g.add(point(0xffa040, .6, [x, .15, -4.8], 2));
     const motes = dust(150, -2.6, -2.3, 1.2, 1.2, .3, 2.9); g.add(motes);
     ticks.push((t) => { motes.userData.tick(t); pend.rotation.z = Math.sin(t * .7) * .03; });
@@ -594,7 +675,7 @@ const ROOMS = {
 
 // ---------------------------------------------------------------- 玩家與互動
 const player = { x: 0, z: 0, yaw: 0, pitch: -.05, eye: 1.6, vx: 0, vz: 0 };
-let current = null, roomId = null, built = {}, active = new Map(), hovered = null, busy = false, autoWalk = null, onDone = null;
+let current = null, roomId = null, built = {}, active = new Map(), hovered = null, busy = false, autoWalk = null, onDone = null, lastActivated = null;
 const keys = new Set();
 const label = document.createElement("div"); label.className = "world-label hidden"; stage.append(label);
 const joy = document.createElement("div"); joy.className = "joystick" + (coarse ? "" : " hidden"); joy.innerHTML = "<i></i>"; stage.append(joy);
@@ -650,7 +731,10 @@ function showLabel(text, x, y) {
 }
 // 點物件：太遠就先走到它前面、轉身面向它，再執行動作
 function activate(obj) {
-  const info = active.get(obj); if (!info) return;
+  let info = active.get(obj); if (!info) return;
+  lastActivated = obj;
+  const run = info.act;
+  info = { ...info, act: () => { const wasItem = !!obj.userData.glint && obj.visible; run(); if (wasItem) requestAnimationFrame(() => { if (!obj.visible) flyToBag(obj); }); } };
   const p = worldPos(obj), dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz);
   const face = () => { player.yaw = Math.atan2(-(p.x - player.x), -(p.z - player.z)); player.pitch = Math.max(-.6, Math.min(.3, Math.atan2(p.y - player.eye, Math.hypot(p.x - player.x, p.z - player.z) || 1))); };
   if (d <= 2.2) { face(); return info.act(); }
@@ -714,6 +798,104 @@ function moveStick(e) {
   stick.x = x; stick.y = y; joy.firstChild.style.transform = `translate(${x * 30}px, ${y * 30}px)`;
 }
 
+// ---------------------------------------------------------------- 演出：運鏡、撿道具、鬼影、手電筒、腳步
+const fxBase = { ...fx };
+let cine = null;           // 目前的運鏡：{ from, to, t0, dur, ease, resolve }
+let shake = 0, stepAcc = 0, ghostWas = 0;
+const ease = { inOut: (t) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, out: (t) => 1 - Math.pow(1 - t, 3), in: (t) => t * t * t };
+const pose = () => ({ x: player.x, z: player.z, y: player.eye, yaw: player.yaw, pitch: player.pitch, fov: camera.fov });
+function runCine(from, to, dur, e = ease.inOut) { return new Promise((resolve) => { cine = { from, to, t0: performance.now(), dur, e, resolve }; }); }
+function lerpAngle(a, b, t) { const d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + d * t; }
+function applyCine() {
+  if (!cine) return false;
+  const k = Math.min(1, (performance.now() - cine.t0) / cine.dur), t = cine.e(k), f = cine.from, g = cine.to;
+  camera.position.set(f.x + (g.x - f.x) * t, f.y + (g.y - f.y) * t + (g.bob ? Math.sin(k * Math.PI * 5) * .04 : 0), f.z + (g.z - f.z) * t);
+  camera.rotation.set(f.pitch + (g.pitch - f.pitch) * t, lerpAngle(f.yaw, g.yaw, t), (g.roll || 0) * Math.sin(k * Math.PI), "YXZ");
+  camera.fov = f.fov + (g.fov - f.fov) * t; camera.updateProjectionMatrix();
+  if (k >= 1) { const r = cine.resolve; cine = null; camera.fov = baseFov(); camera.updateProjectionMatrix(); r(); }
+  return true;
+}
+const baseFov = () => (camera.aspect < 1 ? 82 : 68);
+// 離開房間：走向剛點的門，門片轉開，鏡頭穿過門洞
+async function leave(dir) {
+  const door = lastActivated;
+  if (reduced || !door) return;
+  const p = worldPos(door), here = pose();
+  const yaw = Math.atan2(-(p.x - player.x), -(p.z - player.z));
+  const leaf = door.getObjectByName("leaf");
+  if (leaf) { const t0 = performance.now(); const open = () => { const k = Math.min(1, (performance.now() - t0) / 420); leaf.rotation.y = -ease.out(k) * 1.6; if (k < 1) requestAnimationFrame(open); }; open(); }
+  const stairs = dir === "up" || dir === "down";
+  const tx = p.x - Math.sin(yaw) * -.2, tz = p.z - Math.cos(yaw) * -.2; // 稍微穿過門框
+  await runCine(here, { x: tx, z: tz, y: stairs ? (dir === "up" ? 2.1 : 1.1) : 1.55, yaw, pitch: stairs ? (dir === "up" ? .35 : -.4) : 0, fov: baseFov() - 8, bob: true }, stairs ? 900 : 750, ease.in);
+  if (leaf) setTimeout(() => { leaf.rotation.y = 0; }, 300);
+}
+// 進入房間：從門口往內推到站位；第一次進來會有電影黑邊、房名字卡與緩慢環視
+async function enter(dir, first, title) {
+  if (reduced) return;
+  const end = pose(), stairs = dir === "up" || dir === "down";
+  const back = 1.3, sx = end.x + Math.sin(end.yaw) * back, sz = end.z + Math.cos(end.yaw) * back;
+  const startY = stairs ? (dir === "up" ? 1.0 : 2.2) : end.y;
+  if (first) {
+    stage.classList.add("cinematic");
+    titleCard.innerHTML = `<small>${title.split(" ")[0]}</small><b>${title.split(" ").slice(1).join(" ") || title}</b>`;
+    titleCard.classList.remove("show"); void titleCard.offsetWidth; titleCard.classList.add("show");
+    await runCine({ ...end, x: sx, z: sz, y: startY, yaw: end.yaw + .55, pitch: .18, fov: baseFov() + 6 }, { ...end, fov: baseFov(), bob: false }, 2600, ease.inOut);
+    stage.classList.remove("cinematic");
+  } else {
+    await runCine({ ...end, x: sx, z: sz, y: startY, pitch: stairs ? (dir === "up" ? .25 : -.3) : end.pitch, fov: baseFov() - 6 }, { ...end, fov: baseFov(), bob: true }, stairs ? 800 : 650, ease.out);
+  }
+}
+// 撿道具：複製一份往鏡頭下方飛、縮小並帶起光點，道具欄那格再跳一下（由 game.js 處理）
+const flyers = [];
+function flyToBag(obj) {
+  if (reduced) return;
+  const c = obj.clone(true); c.traverse((m) => { if (m.isSprite) m.visible = false; });
+  obj.parent.add(c); c.position.copy(obj.position); c.quaternion.copy(obj.quaternion);
+  const burst = sparks(worldPos(obj)); current.group.add(burst);
+  flyers.push({ c, from: worldPos(obj), t0: performance.now(), burst, s0: c.scale.clone() });
+}
+function sparks(at) {
+  const n = 40, geo = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), vel = [];
+  for (let i = 0; i < n; i++) { pos.set([at.x, at.y + .05, at.z], i * 3); vel.push(new THREE.Vector3(rnd(-1, 1), rnd(.5, 2), rnd(-1, 1)).multiplyScalar(.9)); }
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: .06, map: T.mote(), color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  pts.userData.vel = vel; pts.raycast = () => {};
+  return pts;
+}
+function updateFlyers(dt) {
+  for (let i = flyers.length - 1; i >= 0; i--) {
+    const f = flyers[i], k = Math.min(1, (performance.now() - f.t0) / 700), e = ease.in(k);
+    const target = new THREE.Vector3(0, -.45, -.7).applyQuaternion(camera.quaternion).add(camera.position);
+    const p = f.from.clone().lerp(target, e); p.y += Math.sin(k * Math.PI) * .35;
+    f.c.parent.worldToLocal(p); f.c.position.copy(p); f.c.rotation.y += dt * 8; f.c.scale.copy(f.s0).multiplyScalar(1 - e * .85);
+    const a = f.burst.geometry.attributes.position.array;
+    f.burst.userData.vel.forEach((v, j) => { v.y -= dt * 3; a[j * 3] += v.x * dt; a[j * 3 + 1] += v.y * dt; a[j * 3 + 2] += v.z * dt; });
+    f.burst.geometry.attributes.position.needsUpdate = true; f.burst.material.opacity = 1 - k;
+    if (k >= 1) { f.c.removeFromParent(); f.burst.removeFromParent(); flyers.splice(i, 1); }
+  }
+}
+// 18:42 的人影：浮現時畫面泛紅、色差拉大、鏡頭微震，並通知 game.js 播心跳
+function ghostEvent(a) {
+  if (roomId !== "gallery") return;
+  if (a > 0 && ghostWas === 0) window.dispatchEvent(new Event("world-ghost"));
+  ghostWas = a;
+  fx.red = a * .3; fx.ca = fxBase.ca + a * .005; fx.grain = fxBase.grain + a * .02;
+  shake = Math.max(shake, a * .006);
+}
+// 手電筒：選了手電筒或紫外線燈時，房間變暗，光束跟著視線
+const torch = new THREE.SpotLight(0xfff0d8, 0, 14, .38, .55, 1.6); torch.castShadow = false;
+camera.add(torch, torch.target); torch.position.set(.15, -.2, 0); torch.target.position.set(0, -.1, -3); scene.add(camera);
+let torchLevel = 0;
+function updateTorch(dt) {
+  const sel = window.__v2?.state?.selected, want = sel === "flashlight" || sel === "uvlight" ? 1 : 0;
+  torchLevel += (want - torchLevel) * Math.min(1, dt * 5);
+  torch.color.setHex(sel === "uvlight" ? 0x9a6cff : 0xfff0d8);
+  torch.intensity = torchLevel * 40 * (1 + Math.sin(performance.now() * .03) * .03);
+  fx.exposure = fxBase.exposure * (1 - torchLevel * .45);
+}
+const titleCard = document.createElement("div"); titleCard.className = "cine-title"; stage.append(titleCard);
+const bars = document.createElement("div"); bars.className = "letterbox"; bars.innerHTML = "<i></i><i></i>"; stage.append(bars);
+
 // ---------------------------------------------------------------- 每格更新
 const clock = new THREE.Clock();
 let paused = false;
@@ -748,11 +930,16 @@ function frame_(t) {
     if (autoWalk && Math.hypot(player.x - before[0], player.z - before[1]) < 1e-4) { const then = autoWalk.then; autoWalk = null; then && then(); } // 被擋住就停在原地
   }
   const bob = (mx || mz) && !reduced ? Math.sin(time * 9) * .025 : 0;
-  camera.position.set(player.x, player.eye + bob, player.z);
-  camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+  if (mx || mz) { stepAcc += Math.hypot(mx, mz); if (stepAcc > .75) { stepAcc = 0; window.dispatchEvent(new Event("world-step")); } }
+  if (!applyCine()) {
+    camera.position.set(player.x, player.eye + bob, player.z);
+    camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+  }
+  if (shake > .0005) { camera.position.x += rnd(-shake, shake); camera.position.y += rnd(-shake, shake); camera.rotation.z += rnd(-shake, shake) * 2; shake *= .9; }
+  updateFlyers(dt); updateTorch(dt);
   for (const fn of current.ticks) fn(time, dt);
   for (const o of active.keys()) if (o.userData.glint) { const g = o.userData.glint; const s = .26 + Math.sin(time * 3 + o.id) * .08; g.scale.set(s, s, 1); g.material.opacity = .6 + Math.sin(time * 3 + o.id) * .35; }
-  renderer.render(scene, camera);
+  renderFrame(time);
 }
 renderer.setAnimationLoop(frame_);
 
@@ -788,11 +975,12 @@ window.WORLD = {
     for (const [hid, obj] of Object.entries(r.hs)) if (!obj.visible && !obj.userData.glint) obj.visible = true;
   },
   setBusy(v) { busy = v; if (v) { autoWalk = null; keys.clear(); } },
+  leave, enter,
   // 測試用：目前站位、可互動物件、把某個熱區物件投影到畫面座標
   debug: {
     get player() { return { ...player }; }, get room() { return roomId; }, get walking() { return autoWalk && { x: autoWalk.x, z: autoWalk.z }; }, get busy() { return busy; },
     screenOf(hid) { const o = current?.hs[hid]; if (!o) return null; const p = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).project(camera), r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, front: p.z < 1 }; },
-    activate(hid) { const o = current?.hs[hid]; if (o && active.has(o)) { active.get(o).act(); return true; } return false; },
+    activate(hid) { const o = current?.hs[hid]; if (o && active.has(o)) { lastActivated = o; active.get(o).act(); return true; } return false; },
     teleport(x, z, yaw = player.yaw, pitch = player.pitch) { Object.assign(player, { x, z, yaw, pitch }); },
     render() { frame_(); },
   },

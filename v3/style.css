@@ -52,3 +52,17 @@
 .npc-quicks .quick { margin: 0; }
 .npc-talk .ask-form { display: flex; gap: 8px; }
 .npc-talk .ask-form input { flex: 1; min-width: 0; }
+
+/* 演出：電影黑邊、房名字卡、撿到道具時道具欄跳動 */
+.letterbox i { position: absolute; left: 0; right: 0; height: 0; background: #000; z-index: 5; transition: height .7s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
+.letterbox i:first-child { top: 0; } .letterbox i:last-child { bottom: 0; }
+.stage.cinematic .letterbox i { height: 11%; }
+.stage.cinematic .world-help, .stage.cinematic .world-label { opacity: 0; }
+.cine-title { position: absolute; z-index: 6; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; opacity: 0; color: #f1e4cf; text-shadow: 0 2px 24px #000, 0 0 2px #000; }
+.cine-title small { display: block; font: 600 14px system-ui, "Noto Sans TC", sans-serif; letter-spacing: .6em; color: #d6a05a; margin-bottom: 8px; }
+.cine-title b { display: block; font-size: clamp(30px, 5vw, 60px); letter-spacing: .35em; font-weight: 700; }
+.cine-title.show { animation: cine-title 2.8s ease forwards; }
+@keyframes cine-title { 0% { opacity: 0; letter-spacing: .1em; filter: blur(8px); } 25% { opacity: 1; filter: blur(0); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -54%); } }
+.slot.fresh { animation: slot-pop .7s cubic-bezier(.2, 1.6, .4, 1); box-shadow: 0 0 0 2px #ffd9a0, 0 0 24px rgba(255, 200, 120, .8); }
+@keyframes slot-pop { 0% { transform: scale(.4); filter: brightness(3); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .cine-title.show, .slot.fresh { animation: none; } }
