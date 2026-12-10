@@ -435,7 +435,8 @@ const ROOMS = {
     ticks.push((t) => zhou.userData.tick(t, player.x, player.z));
     ticks.push((t) => {
       motes.userData.tick(t);
-      const c = (t - 10) % 40, a = t < 10 || c > 8 ? 0 : c < 2.5 ? c / 2.5 : c < 5.5 ? 1 : 1 - (c - 5.5) / 2.5;
+      const c = (t - 10) % 40; let a = t < 10 || c > 8 ? 0 : c < 2.5 ? c / 2.5 : c < 5.5 ? 1 : 1 - (c - 5.5) / 2.5;
+      if (cut) a = cut.ghost; // 過場動畫自己控制人影
       ghost.material.opacity = a * .55; side.intensity = a * 26; key.intensity = 70 - a * 30;
       ghostEvent(a);
       ghost.position.x = .55 + Math.sin(t * 1.7) * .01 * a;
@@ -903,14 +904,94 @@ const torch = new THREE.SpotLight(0xfff0d8, 0, 14, .38, .55, 1.6); torch.castSha
 camera.add(torch, torch.target); torch.position.set(.15, -.2, 0); torch.target.position.set(0, -.1, -3); scene.add(camera);
 let torchLevel = 0;
 function updateTorch(dt) {
-  const sel = window.__v2?.state?.selected, want = sel === "flashlight" || sel === "uvlight" ? 1 : 0;
+  const sel = cut ? (cut.torch ? "flashlight" : null) : window.__v2?.state?.selected, want = sel === "flashlight" || sel === "uvlight" ? 1 : 0;
   torchLevel += (want - torchLevel) * Math.min(1, dt * 5);
   torch.color.setHex(sel === "uvlight" ? 0x9a6cff : 0xfff0d8);
-  torch.intensity = torchLevel * 40 * (1 + Math.sin(performance.now() * .03) * .03);
+  torch.intensity = torchLevel * (cut ? 12 : 40) * (1 + Math.sin(performance.now() * .03) * .03);
   fx.exposure = fxBase.exposure * (1 - torchLevel * .15);
 }
 const titleCard = document.createElement("div"); titleCard.className = "cine-title"; stage.append(titleCard);
 const bars = document.createElement("div"); bars.className = "letterbox"; bars.innerHTML = "<i></i><i></i>"; stage.append(bars);
+
+
+// ---------------------------------------------------------------- 過場動畫（序章、結局）
+// shots：[{ room, cam: [[x,y,z],[x,y,z]], look: [[x,y,z],[x,y,z]] 或 [x,y,z], dur, fov, chapter, title, text, caption,
+//          ghost: [起,迄], torch, actor: { from: [x,z], to: [x,z], at: 0~1 開始, until: 0~1 走到 }, move: { hid, by: [dx,dz] }, items: [hid] }]
+let cut = null;
+const cutUI = document.createElement("div"); cutUI.className = "cut-ui";
+cutUI.innerHTML = `<div class="cut-fade"></div><div class="cut-sub"><p class="cut-chapter"></p><h2 class="cut-title"></h2><p class="cut-text"></p><p class="cut-caption"></p></div><button type="button" class="ghost-btn cut-skip">跳過 ▸▸</button>`;
+stage.append(cutUI);
+const $c = (sel) => cutUI.querySelector(sel);
+function shadowFigure() {
+  // 剪影：全黑、看不清臉的人，只有邊緣一點冷光
+  const f = person({ coat: 0x0b0c10, pants: 0x07080a, hair: 0x040404, h: 1.02 });
+  f.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setHex(0x050608); o.material.emissive?.setHex(0x0c1420); o.material.emissiveIntensity = .6; o.castShadow = true; } });
+  return f;
+}
+function aim(from, to) { const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2]; return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) }; }
+function camPose(pos, look, fov) { return { x: pos[0], y: pos[1], z: pos[2], ...aim(pos, look), fov }; }
+function setCutText(sh) {
+  const sub = $c(".cut-sub"); sub.classList.remove("show"); void sub.offsetWidth;
+  $c(".cut-chapter").textContent = sh.chapter || ""; $c(".cut-title").textContent = sh.title || "";
+  $c(".cut-text").textContent = sh.text || ""; $c(".cut-caption").textContent = sh.caption || "";
+  if (sh.chapter || sh.title || sh.text) sub.classList.add("show");
+}
+function updateCut(time, dt) {
+  const sh = cut.shot; if (!sh) return;
+  const k = Math.min(1, (performance.now() - cut.t0) / sh.dur);
+  if (sh.ghost) cut.ghost = sh.ghost[0] + (sh.ghost[1] - sh.ghost[0]) * ease.inOut(Math.min(1, k * 1.6));
+  const a = sh.actor, fig = cut.figure;
+  if (a && fig) {
+    const at = a.at ?? 0, until = a.until ?? 1, w = Math.max(0, Math.min(1, (k - at) / Math.max(.01, until - at)));
+    const x = a.from[0] + (a.to[0] - a.from[0]) * ease.inOut(w), z = a.from[1] + (a.to[1] - a.from[1]) * ease.inOut(w);
+    const moving = w > 0 && w < 1;
+    fig.position.set(x, moving ? Math.abs(Math.sin(time * 7)) * .03 : 0, z);
+    fig.rotation.y = a.face ?? Math.atan2(a.to[0] - a.from[0], a.to[1] - a.from[1]);
+  }
+  if (sh.move) { const o = cut.moveObj; if (o) { const w = ease.inOut(k); o.position.x = cut.moveFrom.x + sh.move.by[0] * w; o.position.z = cut.moveFrom.z + sh.move.by[1] * w; } }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function cutscene(shots) {
+  if (cut) return;
+  const fade = $c(".cut-fade"), skipP = new Promise((r) => { $c(".cut-skip").onclick = () => r("skip"); });
+  cut = { ghost: 0, torch: false, shot: null, t0: 0, figure: null, skipped: false, moved: [] };
+  skipP.then(() => { if (cut) cut.skipped = true; });
+  busy = true; autoWalk = null; keys.clear(); setHover(null); label.classList.add("hidden");
+  document.body.classList.add("in-cutscene"); stage.classList.add("cinematic"); cutUI.classList.add("on"); resize();
+  fade.classList.add("on"); await Promise.race([sleep(500), skipP]);
+  for (const sh of shots) {
+    if (cut.skipped) break;
+    if (roomId !== sh.room || !current) window.WORLD.show(sh.room, [], null);
+    const r = current;
+    for (const [hid, o] of Object.entries(r.hs)) { if (hid.startsWith("npc")) o.visible = false; if (o.userData.glint) { o.visible = (sh.items || []).includes(hid); o.userData.glint.visible = (sh.glint || []).includes(hid); } }
+    if (cut.figure) { cut.figure.removeFromParent(); cut.figure = null; }
+    if (sh.actor) { cut.figure = shadowFigure(); cut.figure.position.set(sh.actor.from[0], 0, sh.actor.from[1]); r.group.add(cut.figure); }
+    cut.moveObj = null;
+    if (sh.move) { const o = r.hs[sh.move.hid]; cut.moved.push([o, o.position.clone()]); cut.moveObj = o; cut.moveFrom = o.position.clone(); }
+    cut.torch = !!sh.torch; cut.ghost = sh.ghost ? sh.ghost[0] : 0;
+    const look = Array.isArray(sh.look[0]) ? sh.look : [sh.look, sh.look], fov = sh.fov || baseFov();
+    const from = camPose(sh.cam[0], look[0], fov + 4), to = camPose(sh.cam[1], look[1], fov);
+    Object.assign(player, { x: sh.cam[1][0], z: sh.cam[1][2] }); view.snap = true;
+    cut.shot = sh; cut.t0 = performance.now(); setCutText(sh);
+    const run = runCine(from, to, sh.dur, ease.inOut);
+    applyCine(); fade.classList.remove("on");
+    await Promise.race([run, skipP]);
+    if (cut.skipped) break;
+    fade.classList.add("on"); await Promise.race([sleep(600), skipP]);
+  }
+  // 收尾：清掉剪影、還原搬動過的物件，交回給遊戲
+  fade.classList.add("on");
+  if (cine) { cine = null; camera.fov = baseFov(); camera.updateProjectionMatrix(); }
+  if (cut.figure) cut.figure.removeFromParent();
+  for (const [o, p] of cut.moved) o.position.copy(p);
+  for (const r of Object.values(built)) for (const o of Object.values(r.hs)) if (o.userData.glint) o.userData.glint.visible = true;
+  $c(".cut-sub").classList.remove("show");
+  cut = null; ghostWas = 0; fx.red = 0; fx.ca = fxBase.ca; fx.grain = fxBase.grain;
+  roomId = null; // 讓遊戲重新載入房間與站位
+  document.body.classList.remove("in-cutscene"); stage.classList.remove("cinematic"); resize();
+  busy = false;
+  setTimeout(() => { fade.classList.remove("on"); cutUI.classList.remove("on"); }, 350);
+}
 
 // ---------------------------------------------------------------- 每格更新
 const clock = new THREE.Clock();
@@ -961,6 +1042,7 @@ function frame_(t) {
   if (shake > .0005) { camera.position.y += Math.sin(time * 31) * shake; camera.rotation.z += Math.sin(time * 23) * shake; shake *= Math.exp(-dt * 6); }
   updateFlyers(dt); updateTorch(dt);
   for (const fn of current.ticks) fn(time, dt);
+  if (cut) updateCut(time, dt);
   for (const o of active.keys()) if (o.userData.glint) { const g = o.userData.glint; const s = .26 + Math.sin(time * 3 + o.id) * .08; g.scale.set(s, s, 1); g.material.opacity = .6 + Math.sin(time * 3 + o.id) * .35; }
   renderFrame(time);
 }
@@ -982,7 +1064,8 @@ window.WORLD = {
     if (roomId !== id) {
       if (current) scene.remove(current.group);
       current = r; roomId = id; scene.add(r.group);
-      scene.fog = new THREE.FogExp2(r.fog[0], r.fog[1]); fxBase.exposure = fx.exposure = r.exposure || 2.7; // 每個房間各自的亮度 scene.background = new THREE.Color(r.fog[0]);
+      scene.fog = new THREE.FogExp2(r.fog[0], r.fog[1]); scene.background = new THREE.Color(r.fog[0]);
+      fxBase.exposure = fx.exposure = r.exposure || 2.7; // 每個房間各自的亮度
       // 第一次進房間時，把房間本身拍成環景當反射圖：大理石地板、玻璃、黃銅就會映出燈光與畫作
       if (!r.env) { const fog = scene.fog; scene.fog = null; r.env = pmrem.fromScene(scene, .03, .1, 40).texture; scene.fog = fog; }
       scene.environment = r.env; scene.environmentIntensity = .9;
@@ -998,7 +1081,7 @@ window.WORLD = {
     for (const [hid, obj] of Object.entries(r.hs)) if (!obj.visible && !obj.userData.glint) obj.visible = true;
   },
   setBusy(v) { busy = v; if (v) { autoWalk = null; keys.clear(); } },
-  leave, enter,
+  leave, enter, cutscene,
   // 測試用：目前站位、可互動物件、把某個熱區物件投影到畫面座標
   debug: {
     get player() { return { ...player }; }, get room() { return roomId; }, get walking() { return autoWalk && { x: autoWalk.x, z: autoWalk.z }; }, get busy() { return busy; },
@@ -1006,6 +1089,7 @@ window.WORLD = {
     activate(hid) { const o = current?.hs[hid]; if (o && active.has(o)) { lastActivated = o; active.get(o).act(); return true; } return false; },
     teleport(x, z, yaw = player.yaw, pitch = player.pitch) { Object.assign(player, { x, z, yaw, pitch }); view.snap = true; },
     render() { frame_(); },
+    where(id) { const r = build(id); r.group.updateMatrixWorld(true); const out = { room: r.room }; for (const [k, o] of Object.entries(r.hs)) { const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); out[k] = [+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2)]; } return out; },
   },
 };
 resize();

@@ -66,3 +66,22 @@
 .slot.fresh { animation: slot-pop .7s cubic-bezier(.2, 1.6, .4, 1); box-shadow: 0 0 0 2px #ffd9a0, 0 0 24px rgba(255, 200, 120, .8); }
 @keyframes slot-pop { 0% { transform: scale(.4); filter: brightness(3); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .cine-title.show, .slot.fresh { animation: none; } }
+
+/* 過場動畫：全螢幕、隱藏介面、底部字幕 */
+body.in-cutscene .top-bar, body.in-cutscene .inventory, body.in-cutscene .narration { opacity: 0; pointer-events: none; transition: opacity .4s; }
+body.in-cutscene .stage.stage-3d { height: 100dvh; margin-bottom: 0; }
+.cut-ui { position: absolute; inset: 0; z-index: 7; pointer-events: none; display: none; }
+.cut-ui.on { display: block; }
+.cut-fade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .5s ease; }
+.cut-fade.on { opacity: 1; }
+.cut-sub { position: absolute; left: 50%; bottom: calc(11% + 18px); transform: translate(-50%, 12px); width: min(860px, 88vw); text-align: center; color: #efe4d2; opacity: 0; transition: opacity .9s ease, transform .9s ease; text-shadow: 0 2px 18px #000, 0 0 3px #000; }
+.cut-sub.show { opacity: 1; transform: translate(-50%, 0); transition-delay: .5s; }
+.cut-chapter { margin: 0 0 6px; font: 600 13px system-ui, "Noto Sans TC", sans-serif; letter-spacing: .45em; color: #d6a05a; }
+.cut-title { margin: 0 0 10px; font-size: clamp(22px, 3.4vw, 38px); letter-spacing: .25em; font-weight: 700; }
+.cut-text { margin: 0 auto; max-width: 46em; font-size: clamp(14px, 1.6vw, 18px); line-height: 1.75; }
+.cut-caption { margin: 10px 0 0; font-size: clamp(13px, 1.4vw, 16px); color: #c9b9a0; font-style: italic; }
+.cut-caption:empty, .cut-chapter:empty, .cut-title:empty { display: none; }
+.cut-skip { position: absolute; right: 18px; top: calc(11% + 12px); pointer-events: auto; opacity: .75; }
+.cut-skip:hover { opacity: 1; }
+@media (max-width: 700px) { .cut-sub { bottom: calc(11% + 8px); } .cut-text { line-height: 1.6; } }
+.cut-sub::before { content: ""; position: absolute; z-index: -1; left: -12%; right: -12%; top: -30px; bottom: -24px; background: radial-gradient(ellipse at center, rgba(0,0,0,.62) 0%, rgba(0,0,0,.4) 45%, transparent 75%); }

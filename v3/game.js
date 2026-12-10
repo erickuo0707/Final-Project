@@ -1543,7 +1543,7 @@
     box.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => { verdictPick.reason = b.dataset.r; court("verdict"); }));
     $("verdict-go")?.addEventListener("click", () => {
       const ok = verdictPick.suspect === GD.CULPRIT_ID && verdictPick.reason === GD.CORRECT_REASON_ID;
-      S.ending = { ok }; save(); ok ? sfx.evidence() : sfx.deny(); ending(0);
+      S.ending = { ok }; save(); ok ? sfx.evidence() : sfx.deny(); playEnding(ok);
     });
   }
   function showLog(wid) {
@@ -1648,7 +1648,7 @@
   // ---------------- 結局（分頁敘事） ----------------
   function ending(i) {
     const pages = S.ending.ok ? goodEnding() : [{ image: GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg", kicker: "結案", title: "辯護失敗",
-      text: "你提出的證據鏈說服不了審判長，王冠宇的嫌疑仍未洗清……玻璃裡的那個人，仍被鎖在畫框裡。", last: "retry" }];
+      text: BAD_TEXT, last: "retry" }];
     const p = pages[i];
     if (S.ending.ok && p.reconstruction) return showReconstruction(p, i, pages.length);
     const img = p.art ? (art[p.art] ? art[p.art].src : asset(p.fallback)) : asset(p.image);
@@ -1774,12 +1774,64 @@
     $("pro-prev")?.addEventListener("click", () => prologue(i - 1));
   }
 
+  // ---------------- 3D 過場動畫（序章與結局；?nofx 或減少動態時改回圖文頁） ----------------
+  const canCut = () => animateEffects() && !!window.WORLD?.cutscene;
+  const PAINT = [0, 2.3, -4.9];
+  const PRO_CUT = [
+    { room: "gallery", cam: [[0, 1.7, 2.6], [0, 1.75, -1.1]], look: PAINT, dur: 9500, ghost: [0, 1],
+      chapter: "18:42｜閉館之後", title: "玻璃裡，多了一個人",
+      text: "每到 18:42，側光斜切過《海霧港灣》的防反光玻璃——畫裡原本只有五個人，玻璃上卻會靜靜多出一道女子剪影。",
+      caption: "「它又站出來了。」——勤務簿頁角，發抖的鉛筆字跡" },
+    { room: "security", cam: [[0.4, 1.6, 0.6], [1.9, 1.55, -2.3]], look: [2.7, 1.5, -3.96], dur: 7000,
+      chapter: "19:05｜巡場異常", title: "沒有響過的警報",
+      text: "拍賣預展前一晚，警報整夜都沒有響過。門窗完好，畫框也沒有被撬開的痕跡。" },
+    { room: "gallery", cam: [[2.2, 1.5, -0.8], [1.2, 1.6, -2.4]], look: [[0.2, 2.1, -4.9], [0.6, 1.9, -4.9]], dur: 7500, torch: true,
+      chapter: "19:05｜巡場異常",
+      text: "巡場手電筒掃過畫框，才發現《海霧港灣》早已被調包——框裡只剩一張角落印著 R-07 的仿作。",
+      caption: "「這座美術館裡，有人替黑暗開了門。」" },
+    { room: "basement", cam: [[3.4, 1.75, 0.7], [2.4, 1.35, -0.55]], look: [1.9, 0.95, -1.6], dur: 8500, items: ["flashlight", "pencil"],
+      chapter: "嫌疑人｜王冠宇", title: "最方便頂罪的人",
+      text: "清潔員王冠宇當晚仍在館內。勤務簿上只有簽到與簽退，頁角卻畫著一張發抖的「第六個人」速寫。",
+      caption: "「我那晚沒上樓……可是，我真的看過玻璃裡多了一個人。」" },
+    { room: "gallery", cam: [[-1.6, 2.7, 2.9], [1.3, 1.3, 1.3]], look: [[0, 2, -4.9], [2.7, 0.2, -0.22]], dur: 9000, items: ["keyring"], glint: ["keyring"],
+      chapter: "拍賣前夜｜最後機會", title: "在真相被定價之前",
+      text: "明早拍賣目錄就要公開。你受託替王冠宇辯護，趁夜重回空無一人的 B 展廳——巡場時掉落的一串鑰匙，還靜靜躺在長椅邊。",
+      caption: "「查清玻璃裡的人是誰、原畫去了哪裡，以及誰把罪名推給了清潔員。」" },
+  ];
+  function goodCut() {
+    const [p1, rec] = goodEnding(), r = rec.reconstruction;
+    return [
+      { room: "gallery", cam: [[0, 1.8, 3.2], [0, 1.8, 0.8]], look: PAINT, dur: 8000, chapter: p1.kicker, title: p1.title, text: p1.text.replace("\n", "") },
+      { room: "security", cam: [[-0.6, 1.7, 1.0], [0.6, 1.6, -0.9]], look: [2.6, 1.3, -3.6], dur: 8000, actor: { from: [0.9, -1.2], to: [2.6, -3.3], until: .45 },
+        chapter: `${rec.kicker}｜${r[0].time}`, title: rec.title, text: r[0].text },
+      { room: "gallery", cam: [[-3.2, 1.7, 1.6], [-1.6, 1.6, -1.0]], look: [[0, 1.6, -3], [0.2, 2, -4.6]], dur: 9500, ghost: [0, 1], actor: { from: [4.6, 2.2], to: [0.5, -3.7], until: .55 },
+        chapter: `${rec.kicker}｜${r[1].time}`, text: r[1].text },
+      { room: "security", cam: [[-0.2, 1.65, 1.2], [1.0, 1.6, -1.2]], look: [2.7, 1.5, -3.96], dur: 6500,
+        chapter: `${rec.kicker}｜${r[2].time}`, text: r[2].text },
+      { room: "loading_dock", cam: [[-1.6, 1.7, 1.6], [-0.4, 1.6, 0.2]], look: [[2.4, 0.8, -2.8], [1.8, 1.3, -4.3]], dur: 8500,
+        move: { hid: "crate", by: [-0.7, -1.6] }, actor: { from: [3.3, -1.3], to: [2.2, -3.0] },
+        chapter: `${rec.kicker}｜${r[3].time}`, text: r[3].text },
+    ];
+  }
+  const BAD_TEXT = "你提出的證據鏈說服不了審判長，王冠宇的嫌疑仍未洗清……玻璃裡的那個人，仍被鎖在畫框裡。";
+  const BAD_CUT = [{ room: "gallery", cam: [[0, 1.75, -2.3], [0, 1.95, 3.6]], look: PAINT, dur: 10000, ghost: [0.15, 1], chapter: "結案", title: "辯護失敗", text: BAD_TEXT }];
+  function playEnding(ok) {
+    if (!canCut()) return ending(0);
+    closeOverlay(); busy = true;
+    Promise.resolve(window.WORLD.cutscene(ok ? goodCut() : BAD_CUT)).catch(() => {}).finally(() => { busy = false; ending(ok ? 2 : 0); });
+  }
+  function playPrologue() {
+    if (!canCut()) return prologue(0);
+    busy = true;
+    Promise.resolve(window.WORLD.cutscene(PRO_CUT)).catch(() => {}).finally(() => { busy = false; lockClunk(); setFlag("seen3d_gallery"); go(S.scene); });
+  }
+
   // ---------------- 啟動 ----------------
   function start(resume) {
     $("title-screen").classList.add("hidden");
     bgm.start(); // 瀏覽器要求使用者先點擊才能播聲音，所以在按開始／繼續時才啟動
     if (resume) { const s = load(); if (s) S = Object.assign(fresh(), s); render(); go(S.scene); }
-    else { S = fresh(); render(); prologue(0); }
+    else { S = fresh(); render(); playPrologue(); }
   }
   $("btn-start").addEventListener("click", () => start(false));
   $("btn-continue").addEventListener("click", () => start(true));
@@ -1796,5 +1848,5 @@
   // 3D 版的灰塵由 world.js 在燈光附近繪製
 
   // 供自動測試使用
-  window.__v2 = { get state() { return S; }, go, nextObjective, SCENES, ITEMS };
+  window.__v2 = { get state() { return S; }, go, nextObjective, playEnding, SCENES, ITEMS };
 })();
