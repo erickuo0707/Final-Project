@@ -71,7 +71,7 @@ const PUBLIC_NPCS = {
 const dailyCounter = { date: "", count: 0 };
 
 // 共用：呼叫 Gemini，回傳文字（失敗回 null）。schema 有值時要求回傳 JSON
-async function callGemini(apiKey, systemInstruction, userPrompt, { temperature = 0.7, maxOutputTokens = 220, schema = null } = {}) {
+async function callGemini(apiKey, systemInstruction, userPrompt, { temperature = 0.7, maxOutputTokens = 220, schema = null, retried = false } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
@@ -91,6 +91,8 @@ async function callGemini(apiKey, systemInstruction, userPrompt, { temperature =
         const keys = Object.keys(schema.properties || {}).join("、");
         return callGemini(apiKey, systemInstruction + `請只輸出一個 JSON 物件，欄位為：${keys}，不要加任何說明或程式碼區塊。`, userPrompt, { temperature, maxOutputTokens });
       }
+      // 模型暫時忙碌（5xx）時稍等再試一次
+      if (response.status >= 500 && !retried) { clearTimeout(timer); await new Promise((r) => setTimeout(r, 800)); return callGemini(apiKey, systemInstruction, userPrompt, { temperature, maxOutputTokens, schema, retried: true }); }
       return { text: null, status: `http_${response.status}` };
     }
     const data = await response.json();
@@ -108,7 +110,7 @@ const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 const PROSECUTOR =
   "你是虛構法庭遊戲裡的檢察官韓立：自信、毒舌、愛用比喻，但輸了會氣急敗壞。你代表控方，起訴的是清潔員王冠宇。" +
   "使用繁體中文，只說一到兩句。只能根據下面提供的內容反應，不可新增時間、人物、證物、動機或案件事實；" +
-  "結果（矛盾成立或駁回）已經由法庭決定，你只負責照這個結果反應，不能改變它，也不能說出真正的犯人是誰。";
+  "結果（矛盾成立或駁回）已經由法庭決定，你只負責照這個結果反應，不能改變它，也不能說出真正的犯人是誰；不要捏造畫被賣掉、藏在哪裡等具體情節，只針對辯方的表現與證據本身發言。";
 
 async function handleMode(mode, body, apiKey, res) {
   const count = Number(body?.sessionCallCount || 0);
