@@ -254,6 +254,36 @@ function glinting(obj) {
   return obj;
 }
 
+// ---------------------------------------------------------------- 路人角色（程式建模的人物）
+// look：外觀設定；回傳的 group 帶 tick(t)：呼吸、玩家靠近時轉頭看玩家
+function person(look) {
+  const g = new THREE.Group(), skin = M({ color: 0xc89a7a, roughness: .7 });
+  const coat = M({ color: look.coat, roughness: .85 }), pants = M({ color: look.pants, roughness: .9 }), shoe = M({ color: 0x141210, roughness: .6 });
+  for (const x of [-.11, .11]) { const leg = cyl(.075, .065, .82, pants, 10, g); leg.position.set(x, .41, 0); const sh = box(.13, .08, .26, shoe, x, .04, .04, g); }
+  const torso = new THREE.Group(); torso.position.y = .82; g.add(torso);
+  const body = cyl(.2, .25, .72 * look.h, coat, 14, torso); body.position.y = .36 * look.h;
+  if (look.vest) { const v = cyl(.215, .255, .5, M({ color: look.vest, roughness: .6, emissive: look.vest, emissiveIntensity: .15 }), 14, torso); v.position.y = .42; }
+  for (const x of [-.27, .27]) { const arm = cyl(.06, .055, .62, coat, 8, torso); arm.position.set(x, .38, 0); arm.rotation.z = x > 0 ? -.08 : .08; const hand = new THREE.Mesh(new THREE.SphereGeometry(.055, 8, 6), skin); hand.position.set(x * 1.05, .05, 0); torso.add(hand); }
+  const neck = cyl(.06, .07, .1, skin, 8, torso); neck.position.y = .76 * look.h;
+  const head = new THREE.Group(); head.position.y = .76 * look.h + .17; torso.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(.13, 18, 14), skin); skull.scale.set(1, 1.12, 1.02); skull.castShadow = true; head.add(skull);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(.137, 18, 12, 0, TAU, 0, Math.PI * .55), M({ color: look.hair, roughness: .95 })); hair.position.y = .02; hair.rotation.x = -.25; head.add(hair);
+  for (const x of [-.045, .045]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(.014, 6, 4), M({ color: 0x1a1210 })); eye.position.set(x, .01, .118); head.add(eye); }
+  if (look.glasses) { const gl = new THREE.Mesh(new THREE.TorusGeometry(.03, .005, 6, 14), M({ color: 0x8a7a5a, metalness: .8 })); for (const x of [-.045, .045]) { const c = gl.clone(); c.position.set(x, .012, .125); head.add(c); } }
+  if (look.cap) { const cap = cyl(.14, .14, .08, M({ color: look.cap }), 16, head); cap.position.y = .09; const brim = box(.2, .015, .12, M({ color: look.cap }), 0, .06, .13, head); }
+  if (look.cane) { const c = cyl(.015, .015, .9, M({ color: 0x3a2414 }), 6, g); c.position.set(.33, .45, .12); c.rotation.z = -.08; }
+  let phone = null;
+  if (look.phone) { phone = new THREE.Group(); box(.07, .13, .01, M({ color: 0x111111 }), 0, 0, 0, phone); const scr = plane(.06, .11, M({ color: 0x000000, emissive: 0x9fd0ff, emissiveIntensity: 1.4 }), phone); scr.position.z = .006; phone.position.set(.12, .6, .2); phone.rotation.x = -.6; torso.add(phone); }
+  g.userData.tick = (t, px, pz) => {
+    torso.scale.y = 1 + Math.sin(t * 1.6) * .006;
+    const wp = g.getWorldPosition(new THREE.Vector3()), dx = px - wp.x, dz = pz - wp.z, near = Math.hypot(dx, dz) < 5;
+    const want = near ? Math.max(-.9, Math.min(.9, Math.atan2(dx, dz) - g.rotation.y)) : Math.sin(t * .3) * .25;
+    head.rotation.y += (Math.atan2(Math.sin(want), Math.cos(want)) - head.rotation.y) * .06;
+    head.rotation.x = near ? 0 : (look.phone ? .35 : 0);
+  };
+  return g;
+}
+
 // ---------------------------------------------------------------- 六個房間
 // 每個房間回傳：group、可互動物件 hs（id → Object3D）、障礙物 obs（[x0,z0,x1,z1]）、spawn（從哪個房間來 → 站位）
 const ROOMS = {
@@ -313,6 +343,11 @@ const ROOMS = {
     for (const x of [-4, 4]) { const s = spot(0xc8d4ff, 14, [x, 4.6, 0], [x * 1.2, 1.5, -5], .6, .8); g.add(s, s.target); }
     const side = spot(0x9ab4ff, 0, [5.5, 3.2, -1], [0, 2.3, -5], .35, .7); g.add(side, side.target); // 18:42 的側光
     const motes = dust(160, 0, -3.6, 1.6, 1, .5, 4.4); g.add(motes);
+    // 周伯：展廳西南角
+    const zhou = person({ coat: 0x5a5650, pants: 0x2a2826, hair: 0xd8d4cc, h: .95, glasses: true, cane: true });
+    zhou.position.set(-4.2, 0, 3.1); zhou.rotation.y = 2.4; g.add(zhou); hs.npcZhou = zhou; obs.push([-4.55, 2.75, -3.85, 3.45]);
+    g.add(point(0xffd9a6, 2.4, [-3.6, 2.6, 2.6], 4));
+    ticks.push((t) => zhou.userData.tick(t, player.x, player.z));
     ticks.push((t) => {
       motes.userData.tick(t);
       const c = (t - 6) % 18, a = t < 6 || c > 8 ? 0 : c < 2.5 ? c / 2.5 : c < 5.5 ? 1 : 1 - (c - 5.5) / 2.5;
@@ -437,6 +472,11 @@ const ROOMS = {
     const gauge = cyl(.07, .07, .03, M({ color: 0xdddddd, emissive: 0x333333 }), 16, crate); gauge.rotation.x = Math.PI / 2; gauge.position.set(.5, 1.12, .49);
     const handle = new THREE.Mesh(new THREE.TorusGeometry(.35, .025, 6, 16, Math.PI), steel); handle.position.set(1.05, .65, 0); handle.rotation.set(0, Math.PI / 2, Math.PI / 2); crate.add(handle);
     crate.position.set(2.4, 0, -2.6); g.add(crate); hs.crate = crate; obs.push([1.45, -3.2, 3.45, -2]);
+    // 阿德：站在恆溫箱前滑手機
+    const de = person({ coat: 0x1f2c44, pants: 0x2b2b30, hair: 0x1a1410, h: 1.05, vest: 0xd46a1a, cap: 0x2a3a5a, phone: true });
+    de.position.set(1.3, 0, -1.55); de.rotation.y = .5; g.add(de); hs.npcDe = de; obs.push([.95, -1.9, 1.65, -1.2]);
+    g.add(point(0xffc98a, 3, [1.6, 2.4, -.8], 4.5));
+    ticks.push((t) => de.userData.tick(t, player.x, player.z));
     // 作業台＋出庫單
     const bench = new THREE.Group(), bm = M({ map: T.metal("#6b7175"), metalness: .6, roughness: .5 });
     box(2, .06, .9, bm, 0, .88, 0, bench); for (const [x, z] of [[-.95, -.4], [.95, -.4], [-.95, .4], [.95, .4]]) box(.05, .88, .05, bm, x, .44, z, bench);

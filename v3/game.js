@@ -21,7 +21,7 @@
     img.onload = () => { art[name] = img; onOk && onOk(img); };
     img.src = asset(`assets/v2/${name}.png`);
   }
-  ["icon_stairs_up", "icon_stairs_down", "icon_door", "icon_look", "closeup_dock_door", "closeup_restoration_door", "closeup_ghost", "closeup_box_contents", "map_museum_cutaway", "ending_studio", "ending_dawn"].forEach((n) => loadArt(n));
+  ["icon_stairs_up", "icon_stairs_down", "icon_door", "icon_look", "closeup_dock_door", "closeup_restoration_door", "closeup_ghost", "closeup_box_contents", "map_museum_cutaway", "ending_studio", "ending_dawn", "npc_zhou", "npc_de"].forEach((n) => loadArt(n)); // npc_*：路人角色立繪（有就用）
   loadArt("ui_slot", () => document.body.classList.add("has-slot-art"));
   loadArt("ui_band", () => document.body.classList.add("has-band-art"));
   const evidenceById = Object.fromEntries(GD.EVIDENCE.map((e) => [e.id, e]));
@@ -59,6 +59,8 @@
     wrong: 0,
     aiCalls: 0,
     chat: { curator: [], guard: [], cleaner: [] },
+    npcChat: { zhou: [], de: [] }, // 3D 版新增路人角色的對話
+    npcCalls: 0,
     ending: null,
   });
   let S = fresh();
@@ -192,6 +194,7 @@
           act: () => narrate("夜間側光會以斜角打在畫框玻璃上。感應器沒有故障；若有人動過，紀錄只會留在中控台。") },
         { id: "toSecurity", x: 88, y: 32, w: 10, h: 40, label: "東側拱門 → 樓梯（1F 中控區）", exit: true, act: () => go("security") },
         { id: "toOffice", x: 0, y: 30, w: 8, h: 45, label: "西側迴廊 → 策展人辦公室", exit: true, act: actOfficeDoor },
+        { id: "npcZhou", label: "周伯（退休館員）", act: () => talkNPC("zhou") },
       ],
     },
     security: {
@@ -234,6 +237,7 @@
         { id: "shutter", x: 60, y: 22, w: 33, h: 26, label: "鐵捲門",
           act: () => narrate("地上有平板推車的胎痕，一路通往鐵捲門。恆溫箱外觀都差不多，看不出裡面裝過什麼。") },
         { id: "toSecurity", x: 0, y: 35, w: 9, h: 50, label: "鐵門 → 保全中控區", exit: true, act: () => go("security") },
+        { id: "npcDe", label: "阿德（物流司機）", act: () => talkNPC("de") },
       ],
     },
     restoration: {
@@ -319,6 +323,7 @@
   function actOfficeDoor() {
     if (flag("officeOpen")) return go("curator_office");
     if (!hasEv("E4")) return deny("通往策展人辦公室的門鎖著。現在沒有理由硬闖。");
+    if (S.selected === "keyring" && !flag("zhouKey")) return deny("鑰匙串上有十幾把鑰匙，試了好幾把都不對。展廳裡的周伯也許認得。");
     if (S.selected === "keyring") {
       setFlag("officeOpen"); sfx.unlock();
       narrate("出庫單上是策展人的簽名。用鑰匙串上標著「策展」的那把，打開了辦公室的門。");
@@ -361,6 +366,7 @@
   }
   function actCrate() {
     if (flag("tookRestokey")) return narrate("箱子是空的，內壁有固定畫框用的軟墊。");
+    if (!flag("deCrate")) return deny("司機阿德擋在箱子前：「館方交代還沒驗完，別亂碰。」（跟他聊聊？）");
     take("restokey", "tookRestokey", "空恆溫箱的把手上掛著一個鑰匙牌：「修復室 R-07・借調用」。");
   }
 
@@ -1257,14 +1263,99 @@
     if (!flag("tookDockcard")) return "主機解鎖後，中控區的抽屜好像打開了。";
     if (!flag("dockOpen")) return "用門禁卡打開中控區左側通往裝卸區的鐵門。";
     if (!hasEv("E4")) return has("pencil") || flag("tookPencil") ? "出庫單上有壓痕。選取鉛筆再點出庫單。" : "B1 器材室桌上有支鉛筆，可以拓出紙上的壓痕。";
-    if (!flag("tookRestokey")) return "裝卸區的空恆溫箱上掛著什麼？";
+    if (!flag("tookRestokey")) return flag("deCrate") ? "裝卸區的空恆溫箱上掛著什麼？" : "裝卸區的司機阿德擋著恆溫箱——跟他聊聊。";
     if (!flag("restorationOpen")) return "B1 走廊盡頭是修復室 R-07。";
     if (!flag("tookUvtube")) return "修復室畫架上有一根紫外線燈管。";
     if (!has("uvlight") && !hasEv("E5")) return "燈管太短了——試著把它和手電筒組合（選一個道具，再點另一個）。";
     if (!hasEv("E5")) return "帶著紫外線手電筒回 B 展廳，照照那幅畫。";
-    if (!flag("officeOpen")) return "出庫單上的簽名……鑰匙串上有一把標著「策展」。去 B 展廳西側迴廊。";
+    if (!flag("officeOpen")) return flag("zhouKey") ? "出庫單上的簽名……用鑰匙串上綠色標籤那把，打開 B 展廳西側迴廊的辦公室。" : "鑰匙串上哪一把是辦公室的？問問 B 展廳角落的周伯。";
     if (!flag("boxOpen")) return "辦公桌上的黃銅木匣：一個字母、兩個數字。";
     return "證物和動機都齊了。點左上角「開庭」。";
+  }
+
+  // ---------------- 路人角色（3D 版新增） ----------------
+  // 周伯、阿德都是今晚才出現在館裡的人，只知道館史、流程與傳聞，不是案發當晚的證人，也不會說出新的案件事實。
+  // 線索是否解鎖由程式判斷（點建議問題，或自由提問裡出現關鍵詞）；Gemini 只負責用角色口吻回答。
+  const NPCS = {
+    zhou: {
+      api: "npc_zhou", name: "周伯", role: "退休館員・志工", portrait: "npc_zhou",
+      intro: "周伯拄著拐杖站在展廳角落。「這麼晚了，律師也來看鬼啊？」",
+      quick: [
+        { q: "你今晚怎麼會在這裡？", a: "我八點半才到，幫忙把明天預展的說明牌擺好。出事那會兒我在家吃飯，什麼都沒看到。" },
+        { q: "玻璃裡的第六個人是怎麼回事？", a: "老館員都知道，這間展廳的側光每天 18:42 會自動亮起來保養。光一斜，老畫清漆底下的東西就浮出來了……我不信鬼，我信光。" },
+        { q: "這串鑰匙你認得嗎？", need: () => has("keyring"), a: "保全那串啊。紅標籤那把開中控，綠標籤那把是策展人辦公室的，其他都是倉庫。", unlock: "zhouKey" },
+        { q: "修復室平常在做什麼？", a: "修復師要看清漆底下，靠的是紫外線。燈管短，他們都把它旋進手電筒的燈頭裡用。" },
+      ],
+      topics: [{ keys: ["鑰匙", "辦公室", "策展", "綠", "哪一把"], need: () => has("keyring"), unlock: "zhouKey", line: "（周伯指了指鑰匙串上綠色標籤的那把：「這把，開辦公室的。」）" }],
+      fallback: {
+        default: ["館裡的事我知道一些，但出事那晚我不在，你得問問值班的人。", "這幅畫我看了三十年。玻璃裡那個影子，是光跟清漆搞的鬼，不是人。", "年輕人，別光聽怪談，去看紀錄。"],
+        irrelevant: ["這跟案子沒什麼關係吧？明早拍賣目錄就要公開了。", "哈，這個我就不清楚了。我們談談這幅畫吧。"],
+      },
+    },
+    de: {
+      api: "npc_de", name: "阿德", role: "物流司機", portrait: "npc_de",
+      intro: "阿德靠在恆溫箱旁滑手機，抬頭瞄了你一眼。「館方的人？我等很久了。」",
+      quick: [
+        { q: "你在這裡做什麼？", a: "九點來載明天預展要用的展示櫃，館方說要等。加班費誰付啊。" },
+        { q: "那個恆溫箱可以讓我看看嗎？", a: "館方是交代別亂碰……算了，看你也不是來偷東西的。那箱子是空的，你自己看。", unlock: "deCrate" },
+        { q: "出庫單是怎麼填的？", a: "一式兩聯，上面那聯寫完就撕走。很多人原子筆壓很用力，底下空白那張都印得出字，拿鉛筆側邊輕輕塗就看得到。" },
+      ],
+      topics: [{ keys: ["箱", "恆溫", "看看", "檢查", "讓開", "借過"], unlock: "deCrate", line: "（阿德往旁邊挪了一步：「箱子是空的啦，你自己看。」）" }],
+      fallback: {
+        default: ["我今晚才到，館裡之前發生什麼我不清楚。", "我只管載貨，單子上寫什麼就載什麼。", "出庫要簽核，簽核的人不是我們司機。"],
+        irrelevant: ["這我哪知道，我只是來載貨的。", "老闆，我只想趕快下班。"],
+      },
+    },
+  };
+  let npcPending = false;
+  function talkNPC(key) {
+    const n = NPCS[key], log = S.npcChat[key] || (S.npcChat[key] = []);
+    const left = Math.max(0, GD.MAX_AI_CALLS_PER_SESSION - (S.npcCalls || 0));
+    const face = art[n.portrait] ? `<img src="${art[n.portrait].src}" alt=""/>` : `<span class="npc-initial">${n.name[0]}</span>`;
+    const lines = (log.length ? log : [{ role: "assistant", text: n.intro }]).slice(-8)
+      .map((m) => `<p class="npc-line ${m.role}">${m.role === "user" ? "你" : n.name}：${escapeHtml(m.text)}</p>`).join("");
+    const quick = n.quick.filter((x) => !x.need || x.need()).map((x, i) => `<button class="quick npc-quick" data-nq="${n.quick.indexOf(x)}" ${npcPending ? "disabled" : ""}>${escapeHtml(x.q)}</button>`).join("");
+    openOverlay(`<div class="npc-talk">
+      <div class="npc-head"><div class="npc-face">${face}</div><div><h2 class="red-title">${n.name}</h2><p class="kicker">${n.role}</p></div></div>
+      <div class="npc-log" id="npc-log">${lines}${npcPending ? `<p class="npc-line assistant waiting">${n.name}正在想……</p>` : ""}</div>
+      <div class="npc-quicks">${quick}</div>
+      <form class="ask-form" id="npc-form"><input id="npc-input" maxlength="120" placeholder="自己問${n.name}……" autocomplete="off" ${npcPending ? "disabled" : ""}/><button class="red-btn" ${npcPending ? "disabled" : ""}>問</button></form>
+      <p class="hint-line">自由提問由 AI 以角色口吻回答（剩 ${left} 次）；建議問題不花次數。</p>
+      ${closeBtn("離開")}</div>`, "wide npc-overlay");
+    const lg = $("npc-log"); lg.scrollTop = lg.scrollHeight;
+    $("overlay-box").querySelectorAll("[data-nq]").forEach((b) => b.addEventListener("click", () => npcAsk(key, n.quick[+b.dataset.nq].q, n.quick[+b.dataset.nq])));
+    $("npc-form").addEventListener("submit", (e) => { e.preventDefault(); const q = $("npc-input").value.trim(); if (q) npcAsk(key, q, null); });
+    if (!coarseInput) $("npc-input").focus();
+  }
+  const coarseInput = matchMedia("(pointer: coarse)").matches;
+  async function npcAsk(key, q, quick) {
+    if (npcPending) return;
+    const n = NPCS[key], log = S.npcChat[key];
+    log.push({ role: "user", text: q });
+    let reply = quick ? quick.a : null;
+    if (!quick && (S.npcCalls || 0) < GD.MAX_AI_CALLS_PER_SESSION) {
+      npcPending = true; talkNPC(key);
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        const res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ witnessId: n.api, question: q, sessionCallCount: S.npcCalls || 0, history: log.slice(-7, -1) }), signal: controller.signal });
+        const r = await res.json();
+        if (r.attempted) S.npcCalls = (S.npcCalls || 0) + 1;
+        reply = r.reply;
+      } catch (e) { /* 連線失敗改用固定台詞 */ } finally { clearTimeout(timer); npcPending = false; }
+    }
+    if (!reply) { const pool = n.fallback[GD.CASE_KEYWORDS.some((k) => q.includes(k)) || n.topics.some((t) => t.keys.some((k) => q.includes(k))) ? "default" : "irrelevant"]; reply = pool[Math.floor(Math.random() * pool.length)]; }
+    log.push({ role: "assistant", text: reply });
+    // 線索由程式判定：點了會解鎖的建議問題，或自由提問提到關鍵詞
+    const hit = quick?.unlock ? { unlock: quick.unlock } : n.topics.find((t) => (!t.need || t.need()) && t.keys.some((k) => q.includes(k)));
+    if (hit && !flag(hit.unlock)) {
+      setFlag(hit.unlock);
+      if (hit.line) log.push({ role: "assistant", text: hit.line });
+      sfx.evidence();
+      setTimeout(() => narrate(hit.unlock === "zhouKey" ? "知道了：鑰匙串上綠色標籤那把開策展人辦公室。" : "阿德讓開了，可以檢查恆溫箱。", 4500), 300);
+    }
+    save();
+    if (!$("overlay").classList.contains("hidden") && $("overlay-box").querySelector(".npc-talk")) talkNPC(key);
   }
 
   // ---------------- 法庭（視覺小說式） ----------------
