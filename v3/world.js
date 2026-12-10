@@ -1344,6 +1344,11 @@ async function cutscene(shots) {
     for (const [hid, o] of Object.entries(r.hs)) { if (hid.startsWith("npc") || (sh.hide || []).includes(hid)) o.visible = false; if (o.userData.glint) { o.visible = (sh.items || []).includes(hid); o.userData.glint.visible = (sh.glint || []).includes(hid); } }
     if (cut.figure && cut.ownFigure) cut.figure.removeFromParent();
     cut.figure = null; cut.ownFigure = false;
+    // 法庭鏡頭：沒被指定位置的證人一律先回等候席，避免和站上證人席的人重疊
+    if (r.figs) for (const [id, f] of Object.entries(r.figs)) {
+      const h = f.userData.home; if (!h || (sh.place || {})["w_" + id]) continue;
+      cut.moved.push([f, f.position.clone(), f.rotation.y]); f.userData.path = null; f.position.set(h[0], 0, h[1]); f.rotation.y = h[2];
+    }
     for (const [hid, [x, z, yaw]] of Object.entries(sh.place || {})) { const o = r.hs[hid]; cut.moved.push([o, o.position.clone(), o.rotation.y]); o.position.set(x, hid.startsWith("w_") && Math.abs(x) < .7 && z < -.95 && z > -2.3 ? .18 : 0, z); o.rotation.y = yaw; if (o.userData.path !== undefined) o.userData.path = null; }
     if (sh.actor) {
       if (sh.actor.hid) { const o = r.hs[sh.actor.hid]; cut.moved.push([o, o.position.clone(), o.rotation.y]); o.userData.path = null; cut.figure = o; }
