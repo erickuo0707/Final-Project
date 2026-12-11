@@ -614,8 +614,13 @@
   }
 
   // ---------------- 覆蓋層 ----------------
+  // 法庭介面開著時舞台撐滿整個視窗（道具欄藏起來）；高度變了要通知 3D 畫布重算
+  function setCourtOpen(on) {
+    if (document.body.classList.contains("court-open") === on) return;
+    document.body.classList.toggle("court-open", on); window.dispatchEvent(new Event("resize"));
+  }
   function openOverlay(html, cls = "") {
-    $("overlay").classList.remove("see3d"); document.body.classList.remove("court-open");
+    $("overlay").classList.remove("see3d"); setCourtOpen(false);
     const box = $("overlay-box");
     box.className = "overlay-box " + cls;
     box.innerHTML = html;
@@ -626,8 +631,8 @@
   function closeOverlay() {
     const was3d = $("overlay").classList.contains("see3d");
     $("overlay").classList.add("hidden"); $("overlay").classList.remove("see3d"); $("overlay-box").innerHTML = ""; render();
-    document.body.classList.remove("court-open");
-    if (was3d) { window.WORLD?.courtView(null); window.WORLD?.setBusy(false); }
+    setCourtOpen(false);
+    if (was3d) { react = null; window.WORLD?.courtView(null); window.WORLD?.setBusy(false); }
   }
   const closeBtn = (label = "返回") => `<button class="ghost-btn close-ov" data-close>${label}</button>`;
   $("overlay").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeOverlay(); });
@@ -1460,7 +1465,19 @@
   const EMO = { calm: "平靜", nervous: "緊張", angry: "不悅", sad: "低落", shaken: "動搖" };
   let courtLine = null; // 對話框目前顯示的那句 { who, text, tone }
   let pendingQuestion = null;
+  // 出示證物後的演出：{ kind: hit｜final｜miss, step: 0 證人反應／1 審判長裁定, wid, stmt, ev, hit, hint, round }
+  let react = null, courtRound = 0, prosSeq = 0;
+  // 矛盾成立時並排顯示的兩段文字（只標出原本證言與證物裡已有的句子，不新增案件事實）
+  const CONFLICT_VIEW = {
+    "curator_office|E1": { say: "沒有再進入 B 展廳", field: "門禁紀錄", text: "18:42，林書妍的識別證刷入 B 展廳，入口影像核對為她本人" },
+    "guard_alarm|E2": { say: "沒有被切成旁路", field: "警報狀態", text: "18:41 至 18:54 被切換為旁路模式" },
+  };
+  const markIn = (full, part) => {
+    const i = part ? full.indexOf(part) : -1;
+    return i < 0 ? escapeHtml(full) : `${escapeHtml(full.slice(0, i))}<mark>${escapeHtml(part)}</mark>${escapeHtml(full.slice(i + part.length))}`;
+  };
   function court(tab = courtTab, witnessId = courtWitness, newClue = null) {
+    if (tab !== "challenge") react = null;
     const previousScroll = tab === "challenge" ? $("overlay-box").querySelector(".court-challenge")?.scrollTop : null;
     S.phase = "court"; courtTab = tab; courtWitness = witnessId; save();
     if (tab === "verdict" && S.ending) return ending(0);
@@ -1492,7 +1509,7 @@
           ? "請出示能推翻這段證言的證物。"
           : "先選一段證言，再出示能推翻它的證物。" };
       }
-      center = challengeBoard(line, newClue);
+      center = react ? reactPanel() : challengeBoard(line, newClue);
     }
     if (tab === "verdict") {
       const ready = GD.REQUIRED_CLUES.every((c) => S.clues.includes(c));
@@ -1520,7 +1537,7 @@
     }
     const switcher = tab === "ask" ? `<div class="w-switch">${Object.entries(GD.WITNESSES).map(([id, x]) => `<button class="w-chip ${id === witnessId ? "on" : ""}" data-w="${id}" aria-pressed="${id === witnessId}"><span>${x.name}</span></button>`).join("")}</div>` : "";
     openOverlay(`
-      <div class="court2 court-${tab}${in3d ? " court-3d" : ""}" ${in3d ? "" : `style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')"`}>
+      <div class="court2 court-${tab}${react ? " court-react" : ""}${in3d ? " court-3d" : ""}" ${in3d ? "" : `style="background-image:url('${asset(GD.SCENE_IMAGES?.courtroom || "assets/scene_courtroom.jpg")}')"`}>
         <div class="court-top">${tabs}<button class="ghost-btn" data-close>${in3d ? "離開座位（在法庭走動）" : "回到現場"}</button></div>
         ${switcher}
         <div class="court-center">${center}</div>
@@ -1529,8 +1546,11 @@
       </div>`, "full");
     courtLine = line.tone === "waiting" ? null : line;
     if (in3d) {
-      $("overlay").classList.add("see3d"); document.body.classList.add("court-open"); window.WORLD.setBusy(true);
-      window.WORLD.courtView(tab); if (tab === "ask") window.WORLD.courtCall(witnessId);
+      $("overlay").classList.add("see3d"); setCourtOpen(true); window.WORLD.setBusy(true);
+      window.WORLD.courtView(react ? "react" : tab);
+      if (tab === "ask") window.WORLD.courtCall(witnessId);
+      else if (react) window.WORLD.courtCall(react.wid);
+      else if (tab === "challenge" && pick.stmt) window.WORLD.courtCall(GD.STATEMENTS[pick.stmt].witness_id);
     }
     bindCourt(tab, witnessId);
     if (tab === "challenge" && previousScroll != null) {
@@ -1594,6 +1614,45 @@
       ${confirmed ? `<section class="challenge-confirmed" aria-labelledby="confirmed-heading"><h2 id="confirmed-heading">已成立的配對</h2><ul>${confirmed}</ul></section>` : ""}
     </div>`;
   }
+  // 出示後：先看證人反應，再聽審判長裁定。畫面只留底部一塊，讓 3D 證人席露出來
+  function reactPanel() {
+    const r = react, st = GD.STATEMENTS[r.stmt], w = GD.WITNESSES[r.wid], e = evidenceById[r.ev];
+    const pros = prosLine && prosLine.round === r.round
+      ? `<div class="prosecutor-line react-pros${prosLine.pending ? " pending" : ""}"><b>檢察官 韓立</b><p>${escapeHtml(prosLine.text)}</p></div>` : "";
+    const presented = `<p class="react-presented"><span class="react-tag">出示</span><b>${e.id}・${escapeHtml(e.title)}</b><span class="react-arrow" aria-hidden="true">→</span><span>${escapeHtml(st.witness_name)}的證言</span></p>`;
+    if (r.kind === "miss") {
+      return `<section class="react-panel miss" aria-labelledby="react-who">
+        ${presented}
+        <div class="react-line"><p class="react-who" id="react-who">審判長</p><p class="react-text" role="status">駁回。這份證物推翻不了這段證言。</p>
+          ${r.hint ? `<p class="react-hint">${escapeHtml(r.hint)}</p>` : ""}</div>
+        ${pros}
+        <div class="react-actions"><button class="red-btn" id="react-retry">換一份證物</button><button class="ghost-btn" id="react-change">更換證言</button></div>
+      </section>`;
+    }
+    if (r.step === 0) {
+      return `<section class="react-panel hit${r.kind === "final" ? " final" : ""}" aria-labelledby="react-who">
+        ${presented}
+        <div class="react-line"><p class="react-who" id="react-who">${w.name}<small class="emo emo-shaken">動搖</small></p>
+          <p class="react-text" role="status">${escapeHtml(r.hit.fallback_reaction)}</p></div>
+        <div class="react-actions"><button class="red-btn" id="react-next">聽審判長裁定 ▸</button></div>
+      </section>`;
+    }
+    const view = CONFLICT_VIEW[`${r.stmt}|${r.ev}`] || {};
+    const complete = GD.REQUIRED_CLUES.every((id) => S.clues.includes(id));
+    return `<section class="react-panel hit ruling${r.kind === "final" ? " final" : ""}" aria-labelledby="react-who">
+      <div class="react-line"><p class="react-who" id="react-who">審判長</p>
+        <p class="react-text" role="status">${r.kind === "final" ? "矛盾成立。辯方已指出兩組矛盾，本庭全部記入筆錄。" : "矛盾成立。本庭將這項矛盾記入筆錄。"}</p></div>
+      <div class="conflict" aria-label="成立的理由">
+        <div class="conflict-col"><p class="conflict-label">證言・${escapeHtml(st.witness_name)}</p><p class="conflict-text">「${markIn(st.text, view.say)}」</p></div>
+        <div class="conflict-vs" aria-hidden="true">≠</div>
+        <div class="conflict-col"><p class="conflict-label">${e.id}・${escapeHtml(e.title)}${view.field ? `｜${escapeHtml(view.field)}` : ""}</p>
+          <p class="conflict-time">${escapeHtml(e.time_hint)}</p><p class="conflict-text">${view.text ? `<mark>${escapeHtml(view.text)}</mark>` : escapeHtml(e.detail)}</p></div>
+      </div>
+      <p class="conflict-sum">${escapeHtml(r.hit.summary)}</p>
+      ${pros}
+      <div class="react-actions">${complete ? '<button class="red-btn" id="react-verdict">前往結案</button><button class="ghost-btn" id="react-continue">回到對質</button>' : '<button class="red-btn" id="react-continue">繼續對質</button>'}</div>
+    </section>`;
+  }
   function portraitStage(wid) {
     const w = GD.WITNESSES[wid];
     return `<div class="stand"><img src="${asset(w.image)}" alt="${w.name}"/><span class="stand-name">${w.name}<small>${w.role}</small></span></div>`;
@@ -1616,6 +1675,13 @@
       $("challenge-step").focus();
     });
     $("continue-verdict")?.addEventListener("click", () => { courtLine = null; court("verdict", wid); });
+    // 出示後的反應與裁定
+    const reactTo = (fn) => () => { fn(); court("challenge"); (box.querySelector(".react-actions .red-btn") || $("challenge-step"))?.focus({ preventScroll: true }); };
+    $("react-next")?.addEventListener("click", reactTo(() => { react.step = 1; }));
+    $("react-continue")?.addEventListener("click", reactTo(() => { react = null; courtLine = null; }));
+    $("react-retry")?.addEventListener("click", reactTo(() => { react = null; courtLine = null; }));
+    $("react-change")?.addEventListener("click", reactTo(() => { react = null; pick.stmt = null; courtLine = null; }));
+    $("react-verdict")?.addEventListener("click", () => { react = null; courtLine = null; court("verdict", wid); });
     box.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", () => present(b.dataset.e)));
     box.querySelectorAll("[data-info]").forEach((b) => b.addEventListener("click", () => {
       const e = evidenceById[b.dataset.info];
@@ -1697,36 +1763,43 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
   function present(evId) {
-    const hit = GD.CORRECT_CHALLENGES[`${pick.stmt}|${evId}`];
-    if (hit && !S.clues.includes(hit.clue_id)) {
-      S.clues.push(hit.clue_id);
-      const wid = GD.STATEMENTS[pick.stmt].witness_id;
-      if (S.scene === "courtroom") { window.WORLD?.courtCall?.(wid); window.WORLD?.punch?.("hit"); window.WORLD?.emote?.(wid, "shaken"); }
-      prosecutorSays("hit", { witnessName: GD.STATEMENTS[pick.stmt].witness_name, statement: GD.STATEMENTS[pick.stmt].text, evidence: evidenceById[evId].title, summary: hit.summary });
-      pick.stmt = null;
-      const board = $("overlay-box").querySelector(".challenge-board");
-      save(); sfx.objection();
-      const showHit = () => {
-        if (!board.isConnected) return;
-        courtLine = { mode: "challenge", who: GD.WITNESSES[wid].name, text: hit.fallback_reaction, tone: "hit" };
-        court("challenge", wid, hit.clue_id);
-        ($("continue-verdict") || $("overlay-box").querySelector(".challenge-reaction")).focus();
-      };
-      if (!animateEffects()) return showHit();
-      board.querySelectorAll("[data-s], [data-e], [data-info]").forEach((button) => { button.disabled = true; });
-      if (GD.REQUIRED_CLUES.every((id) => S.clues.includes(id))) {
-        objection();
-        setTimeout(showHit, 650);
-      } else showHit();
-    } else if (hit) {
+    if (react || !pick.stmt) return; // 演出中或還沒選證言時不重複出示
+    const stmt = pick.stmt, st = GD.STATEMENTS[stmt], wid = st.witness_id, ev = evidenceById[evId];
+    const hit = GD.CORRECT_CHALLENGES[`${stmt}|${evId}`];
+    const in3d = S.scene === "courtroom" && !!window.WORLD?.courtView;
+    if (hit && S.clues.includes(hit.clue_id)) {
       courtLine = { mode: "challenge", who: "審判長", text: "這組矛盾已經指出過了。", tone: "notice" }; court("challenge");
+      return;
+    }
+    const round = ++courtRound;
+    const ctx = { witnessName: st.witness_name, statement: st.text, evidence: ev.title };
+    if (hit) {
+      S.clues.push(hit.clue_id); save();
+      const final = GD.REQUIRED_CLUES.every((id) => S.clues.includes(id));
+      pick.stmt = null;
+      react = { kind: final ? "final" : "hit", step: 0, wid, stmt, ev: evId, hit, round };
+      // 判定已由程式完成，檢察官只拿結果來反應
+      prosecutorSays("hit", { ...ctx, summary: hit.summary }, round);
+      if (in3d) { window.WORLD.courtCall?.(wid); window.WORLD.emote?.(wid, "shaken"); window.WORLD.emote?.("prosecutor", "shaken"); }
+      const show = () => { if (react?.round !== round || courtTab !== "challenge") return; court("challenge"); $("react-next")?.focus({ preventScroll: true }); };
+      // 最後一組矛盾才放完整的「異議！」演出；前面的成立只用小幅推鏡與音效
+      if (final) {
+        sfx.objection();
+        if (in3d) window.WORLD.punch?.("hit");
+        if (animateEffects()) { $("overlay-box").querySelectorAll(".challenge-board button").forEach((b) => { b.disabled = true; }); objection(); setTimeout(show, 650); }
+        else show();
+      } else {
+        sfx.evidence();
+        if (in3d) window.WORLD.punch?.("soft");
+        show();
+      }
     } else {
-      S.wrong++; sfx.deny(); save();
-      if (S.scene === "courtroom") window.WORLD?.punch?.("miss");
-      if (pick.stmt) prosecutorSays("miss", { witnessName: GD.STATEMENTS[pick.stmt].witness_name, statement: GD.STATEMENTS[pick.stmt].text, evidence: evidenceById[evId].title });
-      courtLine = { mode: "challenge", who: "審判長", text: courtHint() || "這份證物無法推翻這段證言。", tone: "miss" };
+      S.wrong++; save(); sfx.deny();
+      react = { kind: "miss", step: 1, wid, stmt, ev: evId, hint: courtHint(), round };
+      prosecutorSays("miss", ctx, round);
+      if (in3d) { window.WORLD.courtCall?.(wid); window.WORLD.punch?.("miss"); window.WORLD.emote?.("prosecutor", "angry"); }
       court("challenge");
-      $("overlay-box").querySelector(".challenge-reaction").focus();
+      $("react-retry")?.focus({ preventScroll: true });
     }
   }
   function courtHint() {
@@ -1902,17 +1975,18 @@
     miss: ["這就是辯方的王牌？我差點笑出聲。", "異議駁回。辯方，下次記得先讀過證物再出示。", "拿錯證物也是一種才能呢，辯方。"],
     hit: ["什……！這、這只是一時的記錯而已！", "哼，一兩個時間對不上，改變不了大局！", "可惡……審判長，控方需要重新整理資料！"],
   };
-  async function prosecutorSays(event, ctx) {
+  async function prosecutorSays(event, ctx, round = courtRound) {
     const pool = PROS_FALLBACK[event];
-    prosLine = { pending: true, text: "……" };
+    const seq = ++prosSeq;
+    prosLine = { pending: true, text: "……", round };
     const el = () => $("overlay-box").querySelector(".prosecutor-line p");
     if (el()) { el().textContent = "……"; el().parentElement.classList.add("pending"); }
-    if (S.scene === "courtroom") window.WORLD?.emote?.("prosecutor", event === "hit" ? "shaken" : "angry");
+    if (S.scene === "courtroom" && event === "open") window.WORLD?.emote?.("prosecutor", "angry");
     const reply = await aiText("prosecutor", { event, ...ctx });
-    prosLine = { pending: false, text: reply || pool[Math.floor(Math.random() * pool.length)] };
+    if (seq !== prosSeq) return; // 已經進入下一輪：舊台詞直接丟掉，不蓋掉新的裁定
+    prosLine = { pending: false, text: reply || pool[Math.floor(Math.random() * pool.length)], round };
     const node = el();
     if (node) { node.textContent = prosLine.text; node.parentElement.classList.remove("pending"); }
-    else if (courtTab === "challenge" && $("overlay-box").querySelector(".challenge-board")) court("challenge");
   }
   // 玩家用自己的話寫推理 → AI 歸類到最接近的論點 → 玩家確認 → 程式判定
   const REASON_KEYWORDS = {

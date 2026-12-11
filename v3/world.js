@@ -1277,7 +1277,9 @@ function courtCall(wid) {
     else if (id !== wid && (atStand || Math.hypot(p.x - h[0], p.z - h[1]) > .05)) f.userData.path = [[0, -2.8, 0], [-1.4, -2.8, 0], [h[0], h[1], h[2]]];
   }
 }
-const HOLDS = { ask: { pos: [.75, 1.7, .3], look: [.2, 1.55, -1.75] }, challenge: { pos: [-2.6, 1.8, 2.6], look: [0, 1.3, -1.9] }, verdict: { pos: [0, 1.7, 1.8], look: [0, 2.2, -5.3] } };
+// react：出示證物後回到證人席，證人站在畫面上半部，下方留給反應與裁定的文字
+const HOLDS = { ask: { pos: [.75, 1.7, .3], look: [.2, 1.55, -1.75] }, challenge: { pos: [-2.6, 1.8, 2.6], look: [0, 1.3, -1.9] }, verdict: { pos: [0, 1.7, 1.8], look: [0, 2.2, -5.3] },
+  react: { pos: [-.35, 1.55, .75], look: [0, 1.2, -1.75] } };
 function courtView(kind) {
   if (!kind) {
     if (hold) { const from = hold; hold = null; runCine(from, pose(), 700, ease.inOut).then(() => { view.snap = true; }); }
@@ -1287,9 +1289,11 @@ function courtView(kind) {
   const from = hold || { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: view.yaw, pitch: view.pitch, fov: camera.fov };
   hold = to; runCine(from, to, 900, ease.inOut);
 }
+// hit：最後一組矛盾的完整演出（閃光＋快速推鏡）；soft：一般的矛盾成立（淡淡的閃光）；miss：駁回（輕微泛紅）
 async function punch(kind) {
   if (kind === "hit") { fx.flash = .45; if (hold && !reduced) { const h = hold; await runCine(h, { ...h, fov: h.fov - 12 }, 160, ease.out); await runCine({ ...h, fov: h.fov - 12 }, h, 520, ease.inOut); } }
-  else fx.red = .35;
+  else if (kind === "soft") fx.flash = .14;
+  else fx.red = .14;
 }
 
 // ---------------------------------------------------------------- 過場動畫（序章、結局）
