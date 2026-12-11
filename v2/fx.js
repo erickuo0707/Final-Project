@@ -6,7 +6,8 @@
   // 某場景缺素材時，該場景維持原本 2D 圖。
   const CONF = {
     // lamp：飛蛾繞的燈（圖上 0–1 座標）；wind：霧飄動速度；rain：窗戶外下雨與閃電
-    gallery:        { key: "museum",         screen: "scene_museum_glass_mask.png", fog: .28, fogCol: [.42, .46, .52], sheen: 1, ghost: 1, lamp: [.5, .1] },
+    // layers：改用分層視差（scene_<key>_layer_base.webp＋_layers.webp＋_layer_depth.png），載入失敗時退回深度圖視差
+    gallery:        { key: "museum",         screen: "scene_museum_glass_mask.png", fog: .28, fogCol: [.42, .46, .52], sheen: 1, ghost: 1, lamp: [.5, .1], layers: 1 },
     security:       { key: "security_wall",  fog: .14, fogCol: [.30, .38, .40], scan: 1, lamp: [.5, .1] },
     basement:       { key: "basement",       fog: .40, fogCol: [.34, .38, .36], lamp: [.755, .36], wind: [.008, .004] },
     loading_dock:   { key: "loading_dock",   fog: .34, fogCol: [.36, .42, .46], lamp: [.29, .34], wind: [-.09, .006] },
@@ -39,6 +40,16 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f)
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.03; a *= .5; } return v; }
 
+#ifdef LAYERS
+// 分層視差：uLayers 是 4 層 RGBA 由上而下直排（L2 展牆、L3 畫作、L4 光束、L5 圍欄），每層有自己的固定深度
+uniform sampler2D uLayers;
+uniform float uLayered;
+vec4 layerAt(vec2 uv, float ld, float i, out vec2 lq) {
+  lq = clamp(uv - uMouse * (ld - .45) * .02, .001, .999);
+  return texture2D(uLayers, vec2(lq.x, (i + clamp(lq.y, .002, .998)) * .25));
+}
+#endif
+
 void main() {
   // object-fit: cover，並略微放大，讓視差位移不露出邊緣
   float ca = uRes.x / uRes.y;
@@ -55,7 +66,18 @@ void main() {
 
   vec3 col = texture2D(uImg, q).rgb;
   float light = texture2D(uLight, q).r;
-  float glass = texture2D(uScreen, q).r;
+  vec2 qp = q; // 畫作上的效果（玻璃反光、人影、手印）跟著畫作那層移動
+  float occ = 0.; // 前景圍欄擋住畫作玻璃的程度
+#ifdef LAYERS
+  if (uLayered > 0.) {
+    vec2 lq; vec4 lc;
+    lc = layerAt(uv, .41, 0., lq); col = mix(col, lc.rgb, lc.a); d = mix(d, .41, lc.a);
+    lc = layerAt(uv, .44, 1., lq); col = mix(col, lc.rgb, lc.a); d = mix(d, .44, lc.a); qp = lq;
+    lc = layerAt(uv, .47, 2., lq); col = mix(col, lc.rgb, lc.a);
+    lc = layerAt(uv, .72, 3., lq); col = mix(col, lc.rgb, lc.a); d = mix(d, .72, lc.a); occ = lc.a;
+  }
+#endif
+  float glass = texture2D(uScreen, qp).r * (1. - occ);
 
   // 燈光：電壓不穩的小閃爍；人影出現時整體轉暗（「燈光轉暗，第六個人又出現了」）
   float flick = 1. - .3 * smoothstep(.78, 1., noise(vec2(uTime * 5., 3.))) - .12 * uDim;
@@ -86,7 +108,7 @@ void main() {
   }
 
   // 玻璃裡的人影：輕微水波扭曲、淡入淡出
-  vec2 g = (q - G0) / GS;
+  vec2 g = (qp - G0) / GS;
   g.x += sin(g.y * 18. + uTime * 2.) * .012 * uGhostA;
   if (uGhostA > 0. && g.x > 0. && g.x < 1. && g.y > 0. && g.y < 1.) {
     vec4 gc = texture2D(uGhost, vec2(g.x * AW, g.y));
@@ -114,7 +136,7 @@ void main() {
   }
 
   // 人影離開後，玻璃上留下一枚霧氣手印
-  vec2 hp = (q - H0) / HS;
+  vec2 hp = (qp - H0) / HS;
   if (uHand > 0. && hp.x > 0. && hp.x < 1. && hp.y > 0. && hp.y < 1.) {
     vec4 hc = texture2D(uGhost, vec2(AW + hp.x * (1. - AW), hp.y * 256. / 700.));
     col = mix(col, col + vec3(.5, .56, .6) * .45, hc.a * glass * uHand);
@@ -171,11 +193,13 @@ void main() {
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     return s;
   }
+  // 分層視差多用 1 張貼圖（第 9 張）；顯示卡不夠時整個退回深度圖視差
+  const LAYERS_OK = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 9;
   let prog;
   try {
     prog = gl.createProgram();
     gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG));
+    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, (LAYERS_OK ? "#define LAYERS\n" : "") + FRAG));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   } catch (e) { console.warn("[fx] shader 無法使用，維持 2D", e); return; }
@@ -186,7 +210,8 @@ void main() {
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = (n) => gl.getUniformLocation(prog, n);
-  const u = {}; ["uRes", "uMouse", "uTime", "uGhostA", "uDim", "uFog", "uSheen", "uScan", "uIA", "uFogCol", "uEnter", "uHand", "uTorch", "uUV", "uRain", "uBolt", "uLamp", "uWind", "uCursor"].forEach((n) => (u[n] = U(n)));
+  const u = {}; ["uRes", "uMouse", "uTime", "uGhostA", "uDim", "uFog", "uSheen", "uScan", "uIA", "uFogCol", "uEnter", "uHand", "uTorch", "uUV", "uRain", "uBolt", "uLamp", "uWind", "uCursor", "uLayered"].forEach((n) => (u[n] = U(n)));
+  if (LAYERS_OK) gl.uniform1i(U("uLayers"), 8);
   const SLOTS = ["uImg", "uDepth", "uScreen", "uLight", "uGhost", "uPack", "uScratch", "uDirt"];
   SLOTS.forEach((n, i) => gl.uniform1i(U(n), i));
 
@@ -201,6 +226,8 @@ void main() {
   }
   const blank = document.createElement("canvas"); blank.width = blank.height = 1; // 全黑：沒有螢幕／人影的場景用
   blank.getContext("2d").fillRect(0, 0, 1, 1);
+  const clear = document.createElement("canvas"); clear.width = clear.height = 1; // 全透明：沒有分層的場景用
+  let clearTex = null;
   const load = (src) => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
 
   // 延遲載入場景貼圖，僅保留目前與最近使用的 2 個場景，避免走遍場景後占用過多 GPU 記憶體。
@@ -217,6 +244,7 @@ void main() {
       const oldId = sceneLru.shift();
       const old = cache[oldId];
       if (old?.t) old.t.forEach((texture) => gl.deleteTexture(texture));
+      if (old?.lt) gl.deleteTexture(old.lt);
       delete cache[oldId];
     }
   }
@@ -228,16 +256,21 @@ void main() {
     const c = CONF[id], img0 = window.__v2?.SCENES?.[id]?.image;
     if (!c || !img0) return (cache[id] = null);
     cache[id] = undefined; // undefined 表示這個場景的貼圖仍在載入中
-    Promise.all([
-      load("../" + img0), load(`${BASE}scene_${c.key}_depth.png`),
+    const set = (layered) => Promise.all([
+      load(layered ? `${BASE}scene_${c.key}_layer_base.webp` : "../" + img0),
+      load(`${BASE}scene_${c.key}_${layered ? "layer_depth" : "depth"}.png`),
       c.screen !== undefined || c.scan || c.sheen ? load(BASE + (c.screen || `scene_${c.key}_screen_mask.png`)).catch(() => blank) : blank,
       load(`${BASE}scene_${c.key}_light_mask.png`),
       c.ghost ? Promise.all([load(GHOST), load(TEX + "ghost_handprint.png")]).then(([g, hd]) => {
         const a = document.createElement("canvas"); a.width = 656; a.height = 700;
         const x = a.getContext("2d"); x.drawImage(g, 0, 0, 400, 700); x.drawImage(hd, 400, 0, 256, 256); return a;
       }) : blank,
-    ]).then((ims) => {
-      cache[id] = { ia: ims[0].width / ims[0].height, t: ims.map((im) => tex(im)) };
+      layered ? load(`${BASE}scene_${c.key}_layers.webp`) : null,
+    ]);
+    const layered = !!(c.layers && LAYERS_OK);
+    (layered ? set(true).catch(() => set(false)) : set(false)).then((ims) => {
+      const lt = ims.pop();
+      cache[id] = { ia: ims[0].width / ims[0].height, t: ims.map((im) => tex(im)), lt: lt ? tex(lt) : null };
       touchScene(id);
       trimSceneCache();
     }).catch(() => { cache[id] = null; });
@@ -333,6 +366,7 @@ void main() {
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
     if (bound !== st) {
       st.t.concat(shared).forEach((tx, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tx); });
+      if (LAYERS_OK) { gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, st.lt || (clearTex ||= tex(clear))); }
       bound = st;
     }
     cur.x += (target.x + Math.sin(t * .31) * .25 - cur.x) * .06;
@@ -348,6 +382,7 @@ void main() {
     gl.uniform1f(u.uSheen, c.sheen || 0);
     gl.uniform1f(u.uScan, c.scan || 0);
     gl.uniform1f(u.uIA, st.ia);
+    if (LAYERS_OK) gl.uniform1f(u.uLayered, st.lt ? 1 : 0);
     // 游標從 canvas 座標換成圖上座標（與 shader 的 cover 計算相同）
     const ca = w / h, sx = ca > st.ia ? 1 : ca / st.ia, sy = ca > st.ia ? st.ia / ca : 1;
     gl.uniform2f(u.uCursor, (cursor.x - .5) * sx * .985 + .5, (cursor.y - .5) * sy * .985 + .5);
