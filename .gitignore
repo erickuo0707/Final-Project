@@ -10,3 +10,6 @@ __pycache__/
 .venv/
 venv/
 dist/
+
+# v3 測試輸出（截圖、報告）
+tests/v3/out/
