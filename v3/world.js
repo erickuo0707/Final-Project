@@ -372,6 +372,18 @@ function person(look) {
 // ---------------------------------------------------------------- 場景擺設（純裝飾，不能互動；會擋路的有加碰撞）
 const PM = {};
 const pm = (key, opts) => PM[key] || (PM[key] = M(opts));
+// 折線路線：pos(s) 回傳 [x, z, 前進方向 x, 前進方向 z]；at[i] 是第 i 個轉折點在路線上的距離
+function route(pts) {
+  const at = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const len = at[at.length - 1];
+  return { pts, at, len, pos(s) {
+    s = Math.max(0, Math.min(len, s));
+    let i = 1; while (i < at.length - 1 && s > at[i]) i++;
+    const a = pts[i - 1], b = pts[i], seg = at[i] - at[i - 1] || 1, k = (s - at[i - 1]) / seg;
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, (b[0] - a[0]) / seg, (b[1] - a[1]) / seg];
+  } };
+}
 function grp(g, x, z, ry = 0, y = 0) { const o = new THREE.Group(); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o; }
 const prop = {
   plant(g, x, z, s = 1) {
@@ -861,6 +873,7 @@ const ROOMS = {
     box(1.6, .06, .2, dark, 0, 1.0, .6, stand);
     stand.position.set(0, 0, -1.6); g.add(stand); obs.push([-.85, -2.35, .85, -.85]);
     const STAND = [0, -1.75];
+    const WALK_CORNER = [-1.4, -2.8], WALK_BACK = [0, -2.8]; // 證人席後方的走道：只能從這裡上下證人席
     // 辯方席、檢方席
     const desk = (x, label) => {
       const d = new THREE.Group();
@@ -886,6 +899,8 @@ const ROOMS = {
     for (const [id, [x, z]] of Object.entries(SEATS)) {
       const f = person({ ...looks[id], art: `assets/v2/witness_${id}_full.png` });
       f.position.set(x, 0, z); f.rotation.y = Math.PI / 2; f.userData.home = [x, z, Math.PI / 2]; f.userData.path = null;
+      // 固定路線：座位 → 西北轉角 → 證人席正後方 → 站上證人席。s＝沿路線走了多遠，goal＝目標（0 回座位、route.len 上證人席）
+      f.userData.route = route([[x, z], WALK_CORNER, WALK_BACK, STAND]); f.userData.s = 0; f.userData.goal = 0;
       g.add(f); figs[id] = f; hs["w_" + id] = f;
     }
     // 檢察官韓立：站在檢方席後
@@ -914,15 +929,31 @@ const ROOMS = {
       const motes = dust(200, 1, 0, 4, 5, .5, 5); g.add(motes); ticks.push((t) => motes.userData.tick(t));
     }
     // 證人走動：被傳喚的人走到證人席，其他人回座；AI 標出的情緒會變成動作與頭上的符號
+    // 上一位證人退到轉角、走回自己的座位方向之後，下一位才離座，兩人不會在證人席後方的走道擠在一起
     ticks.push((t, dt) => {
+      const ws = Object.values(figs).filter((f) => f.userData.route);
       for (const [id, f] of Object.entries(figs)) {
         f.userData.tick(t, player.x, player.z);
+        const u = f.userData;
+        if (u.route && !cut) {
+          const R = u.route;
+          const want = u.goal > u.s ? 1 : u.goal < u.s ? -1 : 0;
+          let next = u.s;
+          if (want) {
+            const step = reduced ? Infinity : (dt || .016) * 2.3;
+            next = want > 0 ? Math.min(u.goal, u.s + step) : Math.max(u.goal, u.s - step);
+            // 上一位還沒走回自己座位附近（離轉角超過 2 公尺）之前，下一位留在原地等
+            if (want > 0 && ws.some((o) => o !== f && o.userData.s > Math.max(0, o.userData.route.at[1] - 2))) next = u.s;
+          }
+          const moving = Math.abs(next - u.s) > 1e-4;
+          u.s = next;
+          const [x, z, hx, hz] = R.pos(u.s);
+          const base = Math.abs(x) < .7 && z < -.95 && z > -2.3 ? .18 : 0; // 站上證人席的踏台
+          f.position.set(x, base + (moving ? Math.abs(Math.sin(t * 8)) * .025 : 0), z);
+          f.rotation.y = moving ? Math.atan2(hx * want, hz * want) : u.s >= R.len - .01 ? 0 : u.s <= .01 ? u.home[2] : f.rotation.y;
+          u.eo = [0, 0]; // 位置每格重算，情緒的位移從零開始加
+        }
         applyEmote(f);
-        const path = f.userData.path; if (!path || !path.length) continue;
-        const tg = path[0], dx = tg[0] - f.position.x, dz = tg[1] - f.position.z, d = Math.hypot(dx, dz);
-        const base = Math.abs(f.position.x) < .7 && f.position.z < -.95 && f.position.z > -2.3 ? .18 : 0; // 站上證人席的踏台
-        if (d > .03) { const st = Math.min(d, (dt || .016) * 1.9); f.position.x += dx / d * st; f.position.z += dz / d * st; f.rotation.y = Math.atan2(dx, dz); f.position.y = base + Math.abs(Math.sin(t * 8)) * .025; }
-        else { f.position.y = base; path.shift(); if (!path.length) f.rotation.y = tg[2]; }
       }
     });
     const r = { room, group: g, hs, obs, ticks, figs, STAND, fog: [0x0c0a08, dawn ? .02 : .03], exposure: dawn ? 2.6 : 3.0,
@@ -1140,7 +1171,11 @@ let shake = 0, stepAcc = 0, ghostWas = 0;
 const view = { x: 0, z: 0, yaw: 0, pitch: 0, bob: 0, phase: 0, snap: true }; // 鏡頭平滑：避免滑鼠事件、碰撞推擠造成畫面抖動
 const ease = { inOut: (t) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, out: (t) => 1 - Math.pow(1 - t, 3), in: (t) => t * t * t };
 const pose = () => ({ x: player.x, z: player.z, y: player.eye, yaw: player.yaw, pitch: player.pitch, fov: camera.fov });
-function runCine(from, to, dur, e = ease.inOut) { return new Promise((resolve) => { cine = { from, to, t0: performance.now(), dur, e, resolve }; }); }
+// 新的運鏡會先結束舊的：舊的 Promise 以 false 結束（被取消），等待它的程式就不會卡住
+function stopCine() { if (!cine) return; const r = cine.resolve; cine = null; camera.fov = baseFov(); camera.updateProjectionMatrix(); r(false); }
+function runCine(from, to, dur, e = ease.inOut) { stopCine(); return new Promise((resolve) => { cine = { from, to, t0: performance.now(), dur, e, resolve }; }); }
+// 鏡頭此刻真正的位置（運鏡做到一半被打斷時，從這裡接著走，不會跳鏡）
+const camNow = () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x, fov: camera.fov });
 function lerpAngle(a, b, t) { const d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + d * t; }
 function applyCine() {
   if (!cine) return false;
@@ -1148,7 +1183,7 @@ function applyCine() {
   camera.position.set(f.x + (g.x - f.x) * t, f.y + (g.y - f.y) * t + (g.bob ? Math.sin(k * Math.PI * 4) * .012 : 0), f.z + (g.z - f.z) * t);
   camera.rotation.set(f.pitch + (g.pitch - f.pitch) * t, lerpAngle(f.yaw, g.yaw, t), (g.roll || 0) * Math.sin(k * Math.PI), "YXZ");
   camera.fov = f.fov + (g.fov - f.fov) * t; camera.updateProjectionMatrix();
-  if (k >= 1) { const r = cine.resolve; cine = null; camera.fov = baseFov(); camera.updateProjectionMatrix(); r(); }
+  if (k >= 1) { const r = cine.resolve; cine = null; camera.fov = baseFov(); camera.updateProjectionMatrix(); r(true); }
   return true;
 }
 const baseFov = () => (camera.aspect < 1 ? 82 : 68);
@@ -1270,28 +1305,34 @@ let hold = null;
 // 證人席只能從後方開口進出，避免穿過欄杆
 function courtCall(wid) {
   const r = built.courtroom; if (!r) return;
-  for (const [id, f] of Object.entries(r.figs)) {
-    if (id === "judge" || id === "prosecutor") continue;
-    const p = f.position, atStand = Math.abs(p.x - r.STAND[0]) < .3 && Math.abs(p.z - r.STAND[1]) < .3, h = f.userData.home;
-    if (id === wid && !atStand) f.userData.path = [[-1.4, -2.8, 0], [0, -2.8, 0], [r.STAND[0], r.STAND[1], 0]];
-    else if (id !== wid && (atStand || Math.hypot(p.x - h[0], p.z - h[1]) > .05)) f.userData.path = [[0, -2.8, 0], [-1.4, -2.8, 0], [h[0], h[1], h[2]]];
-  }
+  for (const [id, f] of Object.entries(r.figs)) if (f.userData.route) f.userData.goal = id === wid ? f.userData.route.len : 0;
 }
 // react：出示證物後回到證人席，證人站在畫面上半部，下方留給反應與裁定的文字
 const HOLDS = { ask: { pos: [.75, 1.7, .3], look: [.2, 1.55, -1.75] }, challenge: { pos: [-2.6, 1.8, 2.6], look: [0, 1.3, -1.9] }, verdict: { pos: [0, 1.7, 1.8], look: [0, 2.2, -5.3] },
   react: { pos: [-.35, 1.55, .75], look: [0, 1.2, -1.75] } };
+// 同一個鏡位重複呼叫（重繪文字、看完證物回來、AI 回覆完成）時維持不動；換鏡位時從鏡頭目前的位置接著走
+let holdKind = null, punchId = 0;
 function courtView(kind) {
   if (!kind) {
-    if (hold) { const from = hold; hold = null; runCine(from, pose(), 700, ease.inOut).then(() => { view.snap = true; }); }
+    holdKind = null; punchId++;
+    if (hold) { hold = null; runCine(camNow(), pose(), 700, ease.inOut).then(() => { view.snap = true; }); }
     return;
   }
+  if (kind === holdKind && hold) return;
   const h = HOLDS[kind], to = camPose(h.pos, h.look, baseFov());
-  const from = hold || { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: view.yaw, pitch: view.pitch, fov: camera.fov };
-  hold = to; runCine(from, to, 900, ease.inOut);
+  holdKind = kind; punchId++; hold = to;
+  if (reduced) { stopCine(); return; }
+  runCine(camNow(), to, 900, ease.inOut);
 }
 // hit：最後一組矛盾的完整演出（閃光＋快速推鏡）；soft：一般的矛盾成立（淡淡的閃光）；miss：駁回（輕微泛紅）
+// 推鏡途中換了鏡位就不再拉回原本的鏡位
 async function punch(kind) {
-  if (kind === "hit") { fx.flash = .45; if (hold && !reduced) { const h = hold; await runCine(h, { ...h, fov: h.fov - 12 }, 160, ease.out); await runCine({ ...h, fov: h.fov - 12 }, h, 520, ease.inOut); } }
+  if (kind === "hit") {
+    fx.flash = .45; if (!hold || reduced) return;
+    const id = ++punchId, h = hold, zoom = { ...h, fov: h.fov - 12 };
+    if (!(await runCine(camNow(), zoom, 160, ease.out)) || id !== punchId) return;
+    await runCine(zoom, h, 520, ease.inOut);
+  }
   else if (kind === "soft") fx.flash = .14;
   else fx.red = .14;
 }
@@ -1374,7 +1415,7 @@ async function cutscene(shots) {
   }
   // 收尾：清掉剪影、還原搬動過的物件，交回給遊戲
   fade.classList.add("on");
-  if (cine) { cine = null; camera.fov = baseFov(); camera.updateProjectionMatrix(); }
+  stopCine(); hold = null; holdKind = null;
   if (cut.figure && cut.ownFigure) cut.figure.removeFromParent();
   for (const [o, p, ry] of cut.moved) { o.position.copy(p); if (ry !== undefined) o.rotation.y = ry; }
   for (const r of Object.values(built)) for (const o of Object.values(r.hs)) if (o.userData.glint) o.userData.glint.visible = true;
@@ -1491,7 +1532,9 @@ window.WORLD = {
       scene.environment = r.env; scene.environmentIntensity = .9;
       const sp = r.spawn[from] || r.spawn.default;
       Object.assign(player, { x: sp[0], z: sp[1], yaw: sp[2] ?? 0, pitch: -.05 }); view.snap = true;
-      autoWalk = null; hold = null; Object.assign(motion, { vx: 0, vz: 0, turn: 0, lookYaw: 0, lookPitch: 0 }); setHover(null); label.classList.add("hidden");
+      // 鏡頭直接放到站位：過場或結局頁之後回到法庭時，不會從上一個鏡頭的位置飛過來
+      stopCine(); camera.position.set(player.x, player.eye, player.z); camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+      autoWalk = null; hold = null; holdKind = null; Object.assign(motion, { vx: 0, vz: 0, turn: 0, lookYaw: 0, lookPitch: 0 }); setHover(null); label.classList.add("hidden");
       help.classList.remove("fade"); void help.offsetWidth; help.classList.add("fade");
     }
     active.clear();
@@ -1505,7 +1548,10 @@ window.WORLD = {
   // 測試用：目前站位、可互動物件、把某個熱區物件投影到畫面座標
   debug: {
     get pr() { return curPR; },
-    get player() { return { ...player }; }, get room() { return roomId; }, get walking() { return autoWalk && { x: autoWalk.x, z: autoWalk.z }; }, get busy() { return busy; },
+    get player() { return { ...player }; },
+    // 法庭：證人位置與路線進度、鏡頭此刻的位置、是否正在運鏡／定格
+    get figs() { const r = built.courtroom; if (!r) return null; const o = {}; for (const [id, f] of Object.entries(r.figs)) o[id] = { x: f.position.x, z: f.position.z, s: f.userData.s ?? null, goal: f.userData.goal ?? null, len: f.userData.route?.len ?? null }; return o; },
+    get cam() { return { ...camNow(), cine: !!cine, hold: holdKind }; }, get room() { return roomId; }, get walking() { return autoWalk && { x: autoWalk.x, z: autoWalk.z }; }, get busy() { return busy; },
     screenOf(hid) { const o = current?.hs[hid]; if (!o) return null; const p = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).project(camera), r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, front: p.z < 1 }; },
     activate(hid) { const o = current?.hs[hid]; if (o && active.has(o)) { lastActivated = o; active.get(o).act(); return true; } return false; },
     teleport(x, z, yaw = player.yaw, pitch = player.pitch) { Object.assign(player, { x, z, yaw, pitch }); view.snap = true; },
