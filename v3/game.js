@@ -1461,6 +1461,7 @@
   let courtLine = null; // 對話框目前顯示的那句 { who, text, tone }
   let pendingQuestion = null;
   function court(tab = courtTab, witnessId = courtWitness, newClue = null) {
+    if ($("story-film")) return;
     const previousScroll = tab === "challenge" ? $("overlay-box").querySelector(".court-challenge")?.scrollTop : null;
     S.phase = "court"; courtTab = tab; courtWitness = witnessId; save();
     if (tab === "verdict" && S.ending) return ending(0);
@@ -2023,15 +2024,78 @@
     $("end-review").addEventListener("click", () => ending(0));
     $("restart").addEventListener("click", () => { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); });
   }
+  // 沿用全螢幕覆蓋層，讓 world.js 在播片時自動暫停渲染與移動。
+  function playFilm(name, done, fallback) {
+    busy = true;
+    bgm.stop();
+    openOverlay(`<video id="story-film" playsinline controls controlslist="nofullscreen" disablepictureinpicture
+        aria-label="${name === "opening" ? "故事序章" : "結案動畫"}"></video>
+      <button type="button" class="ghost-btn" id="film-skip">跳過</button>
+      <button type="button" class="red-btn hidden" id="film-play">播放影片</button>`, "full film");
+    const film = $("story-film"), play = $("film-play");
+    film.muted = !soundOn;
+    let closed = false, timer;
+    const finish = (failed = false) => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      document.removeEventListener("keydown", escape);
+      film.pause();
+      film.removeAttribute("src");
+      film.load();
+      busy = false;
+      bgm.start();
+      closeOverlay();
+      if (failed) fallback(); else done();
+    };
+    const escape = (e) => { if (e.key === "Escape") finish(); };
+    document.addEventListener("keydown", escape);
+    $("film-skip").onclick = () => finish();
+    film.onended = () => finish();
+    film.onerror = () => finish(true);
+    const watch = () => {
+      clearTimeout(timer);
+      if (!closed) timer = setTimeout(() => finish(true), 12000);
+    };
+    film.onwaiting = watch;
+    film.onplaying = () => { clearTimeout(timer); play.classList.add("hidden"); };
+    film.onpause = () => clearTimeout(timer);
+    const startFilm = () => {
+      watch();
+      film.play().catch((e) => {
+        if (closed || e.name === "AbortError") return;
+        if (e.name !== "NotAllowedError") return finish(true);
+        clearTimeout(timer);
+        play.classList.remove("hidden");
+        play.focus();
+      });
+    };
+    play.onclick = startFilm;
+    film.src = `films/${name}.mp4`;
+    film.focus();
+    startFilm();
+  }
   function playEnding(ok) {
-    if (!canCut()) return ending(0);
-    closeOverlay(); busy = true;
-    Promise.resolve(window.WORLD.cutscene(ok ? goodCut() : BAD_CUT)).catch(() => {}).finally(() => { busy = false; render(); ok ? finale() : ending(0); });
+    if (!S.ending || S.ending.ok !== ok || $("story-film")) return;
+    if (!animateEffects()) return ending(0);
+    closeOverlay();
+    const done = () => ok ? finale() : ending(0);
+    if (canCut() && new URLSearchParams(location.search).has("realtime")) {
+      busy = true;
+      return Promise.resolve(window.WORLD.cutscene(ok ? goodCut() : BAD_CUT))
+        .catch(() => {}).finally(() => { busy = false; render(); done(); });
+    }
+    playFilm(ok ? "verdict" : "retry", done, () => ending(0));
   }
   function playPrologue() {
-    if (!canCut()) return prologue(0);
-    busy = true;
-    Promise.resolve(window.WORLD.cutscene(PRO_CUT)).catch(() => {}).finally(() => { busy = false; lockClunk(); setFlag("seen3d_gallery"); go(S.scene); });
+    if (!animateEffects()) return prologue(0);
+    const done = () => { lockClunk(); setFlag("seen3d_gallery"); go(S.scene); };
+    if (canCut() && new URLSearchParams(location.search).has("realtime")) {
+      busy = true;
+      return Promise.resolve(window.WORLD.cutscene(PRO_CUT))
+        .catch(() => {}).finally(() => { busy = false; done(); });
+    }
+    playFilm("opening", done, () => prologue(0));
   }
 
   // ---------------- 啟動 ----------------
