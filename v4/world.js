@@ -381,31 +381,21 @@ function person(look) {
   return g;
 }
 
-// ---------------------------------------------------------------- 寫實人物（Blender 匯出的 GLB）
+// ---------------------------------------------------------------- 手繪角色的立體模型（Blender 由原畫輪廓充氣成形，正面投影原畫）
 const box3 = (g, w, h, d, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.receiveShadow = true; g.add(o); return o; };
-function realPerson(src, box, scale = 1) {
-  const g = new THREE.Group(), inner = src; inner.scale.setScalar(scale); g.add(inner);
-  const bone = {};
-  inner.traverse((o) => {
-    if (o.isBone) bone[o.name] = o;
+function reliefPerson(src, box) {
+  const g = new THREE.Group(), body = new THREE.Group(); body.add(src); g.add(body);
+  src.traverse((o) => {
     if (!o.isMesh) return;
-    o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
-    const m = o.material, n = m.name; m.vertexColors = false;
-    if (/short|brow|lash/.test(n)) { m.transparent = false; m.alphaTest = .18; m.side = THREE.DoubleSide; m.depthWrite = true; m.opacity = 1; }
-    if (/lens/.test(n)) { m.transparent = true; m.opacity = .1; m.depthWrite = false; m.envMapIntensity = 2; o.castShadow = false; }
-    if (/Human/.test(n)) { m.roughness = .52; m.color.setRGB(1.5, 1.42, 1.36); }
-    patch(m, box);
+    o.castShadow = true; const m = o.material; m.map.anisotropy = 8;
+    m.emissive.setHex(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = .1; m.roughness = .8; m.metalness = 0; patch(m, box); m.envMapIntensity = .7;
   });
   const hitM = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 1.7, 8), new THREE.MeshBasicMaterial({ visible: false })); hitM.position.y = .85; g.add(hitM);
-  const turn = [["neck02", .35], ["head", .65]].filter(([n]) => bone[n]).map(([n, k]) => ({ b: bone[n], k, q: bone[n].quaternion.clone() })), sp = bone.spine01, spq = sp?.quaternion.clone();
-  let yaw = 0, pit = 0; const qp = new THREE.Quaternion(), qr = new THREE.Quaternion(), e = new THREE.Euler();
-  const wq = turn.map(() => new THREE.Quaternion()); let init = false;
-  g.userData.tick = (t, px, pz) => {
-    if (!init) { init = true; g.updateMatrixWorld(true); const gi = g.getWorldQuaternion(new THREE.Quaternion()).invert(); turn.forEach((o, i) => wq[i].copy(gi).multiply(o.b.parent.getWorldQuaternion(new THREE.Quaternion()))); }
-    const dx = px - g.position.x, dz = pz - g.position.z, near = Math.hypot(dx, dz) < 5; let w = near ? Math.atan2(dx, dz) - g.rotation.y : Math.sin(t * .3) * .3; w = Math.atan2(Math.sin(w), Math.cos(w)); w = Math.abs(w) > 1.9 ? 0 : Math.max(-1, Math.min(1, w));
-    yaw += (w - yaw) * .05; pit += ((near ? -.04 : .03 + Math.sin(t * .5) * .03) - pit) * .05;
-    turn.forEach((o, i) => { e.set(pit * o.k, yaw * o.k, Math.sin(t * .8) * .008); qr.setFromEuler(e); qp.copy(wq[i]).invert().multiply(qr).multiply(wq[i]); o.b.quaternion.copy(qp).multiply(o.q); });
-    if (sp) { e.set(Math.sin(t * 1.5) * .008, 0, Math.sin(t * .45) * .006); sp.quaternion.copy(spq).multiply(qr.setFromEuler(e)); }
+  let yaw = null;
+  g.userData.tick = (t) => {
+    const w = Math.atan2(camera.position.x - g.position.x, camera.position.z - g.position.z) - g.rotation.y; // 正面朝向玩家，側面沒有畫
+    yaw = yaw === null ? w : yaw + Math.atan2(Math.sin(w - yaw), Math.cos(w - yaw)) * .12;
+    body.rotation.set(0, yaw + Math.sin(t * .55) * .025, Math.sin(t * .7) * .006); body.scale.set(1, 1 + Math.sin(t * 1.6) * .003, 1 + Math.sin(t * 1.6) * .012);
   };
   return g;
 }
@@ -590,8 +580,8 @@ const ROOMS = {
     const glass = plane(3.42, 2.32, patch(new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: .04, transparent: true, opacity: .06, depthWrite: false, envMapIntensity: 1.4 }), box), g); glass.position.set(0, 2.35, -4.925); glass.raycast = () => {}; glass.renderOrder = 4;
     const side = spot(0x9ab4ff, 0, [5.5, 3.2, -1], [0, 2.3, -5], .35, .7); g.add(side, side.target); // 18:42 的側光
     const motes = dust(160, 0, -3.6, 1.6, 1, .5, 4.4); g.add(motes);
-    // 周伯：寫實 3D 人物，站在西南角的投射燈下
-    const zhou = realPerson(assets.zhou, box, 1.05); zhou.position.set(-4.2, 0, 3.1); zhou.rotation.y = 2.4; g.add(zhou); hs.npcZhou = zhou;
+    // 周伯：手繪立體模型，站在西南角的投射燈下
+    const zhou = reliefPerson(assets.zhou, box); zhou.position.set(-4.2, 0, 3.1); zhou.rotation.y = 2.4; g.add(zhou); hs.npcZhou = zhou;
     const zl = spot(0xffdcb4, 60, [-3.1, 4.6, 1.7], [-4.2, 1.0, 3.1], .34, .8, true); zl.shadow.camera.near = 1; zl.shadow.camera.far = 7; zl.shadow.radius = 5; g.add(zl, zl.target);
     const rim = spot(0x8fb0ff, 16, [-5.6, 3.4, 4.7], [-4.2, 1.3, 3.1], .4, .8); g.add(rim, rim.target);
     obs.push([-2.4, -5, 2.4, -3.12], [1.05, -.92, 3.35, -.28], [-5.08, -1.98, -4.12, -1.02], [3.92, -3.88, 4.88, -2.92], [-2.9, 1.3, -2.3, 1.9], [-4.55, 2.75, -3.85, 3.45], [4.9, 3.9, 5.7, 4.7], [-5.7, -4.7, -4.9, -3.9], [4.95, -4.8, 5.75, -4]);

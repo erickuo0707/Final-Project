@@ -16,7 +16,7 @@
   document.body.classList.toggle("no-fx", effectsOff);
   // Antigravity 生成的美術放在 assets/v2/；檔案存在才使用，不存在就退回純程式畫面
   const art = {};
-  const V4_ART = new Set(["npc_zhou"]); // 已換成寫實 3D 算圖的角色
+  const V4_ART = new Set(); // 需要改用 v4/tex 專屬立繪的角色
   function loadArt(name, onOk) {
     const img = new Image();
     img.onload = () => { art[name] = img; onOk && onOk(img); };
