@@ -273,3 +273,7 @@ body.court-open .top-bar, body.court-open .inventory, body.court-open .world-lab
 .load3d span { position: absolute; top: 12px; left: 0; right: 0; text-align: center; font-size: 13px; color: #cfc6b4; }
 .title-actions button:disabled { opacity: .4; cursor: progress; }
 .npc-talk .npc-full[src*="v4/tex"] { left: 6px; height: 430px; }
+
+/* 換房間時模型還在下載 */
+.room-mask { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: #07090b; color: #c9b48a; letter-spacing: .2em; font-size: 15px; }
+.room-mask.hidden { display: none; }

@@ -16,9 +16,16 @@ export async function loadGallery(onProgress) {
     loadGLB("models/gallery.glb", tick("g")), loadGLB("models/zhou.glb", tick("z")),
     loadTex("models/gallery_lmA.webp"), loadTex("models/gallery_lmB.webp"), fetch("models/gallery_lm.json").then((r) => r.json()),
   ]);
-  for (const t of [A, B]) { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.channel = 1; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; }
+  for (const t of [A, B]) lightTex(t);
   assets.gallery = { scene: room.scene, lm: { A, B }, range: meta.range }; assets.zhou = zhou.scene;
 }
+
+export async function loadRoom(id) {
+  const [room, A, B, meta] = await Promise.all([loadGLB(`models/${id}.glb`), loadTex(`models/${id}_lmA.webp`), loadTex(`models/${id}_lmB.webp`), fetch(`models/${id}_lm.json`).then((r) => r.json())]);
+  for (const t of [A, B]) lightTex(t);
+  assets[id] = { scene: room.scene, lm: { A, B }, range: meta.range };
+}
+const lightTex = (t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.channel = 1; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; };
 
 // ---------------------------------------------------------------- 著色器補丁
 // 1) 反射圖依房間大小校正，倒影才會貼在正確的牆面  2) 光照貼圖已含漫射，環境圖只負責反光  3) 暗處的反光壓低
@@ -94,8 +101,9 @@ export function makeMirror(quality) {
 }
 
 // ---------------------------------------------------------------- 把 GLB 拆成「靜態場景＋可互動物件」
+const GLOSSY = new Set(["floor", "terraz", "parquet", "planks"]); // 會倒映的亮面地板
 export function assemble(a, box, mirror) {
-  const group = new THREE.Group(), hs = {}, baked = [], glow = {};
+  const group = new THREE.Group(), hs = {}, baked = [], glow = {}; let mirrored = false;
   const root = a.scene; root.updateMatrixWorld(true);
   const meshes = []; root.traverse((o) => { if (o.isMesh) meshes.push(o); });
   for (const src of meshes) {
@@ -106,8 +114,9 @@ export function assemble(a, box, mirror) {
     if (atlas !== "N") {
       mat.lightMap = a.lm[atlas]; mat.lightMapIntensity = Math.PI * a.range[atlas]; mat.userData.lm0 = mat.lightMapIntensity; baked.push(mat);
       if (nm.includes("leaves")) { mat.side = THREE.DoubleSide; mat.alphaTest = .4; mat.transparent = false; }
+      if (nm === "velvet") mat.side = THREE.DoubleSide; // 布幔兩面都看得到
       if (/glass/.test(nm)) { mat.transparent = false; mat.opacity = 1; mat.roughness = .15; }
-      if (nm === "floor" && atlas === "A") { patch(mat, box, { baked: true, mirror }); mirror.floor = m; mirror.hide.push(m); mat.envMapIntensity = 1; }
+      if (GLOSSY.has(nm) && atlas === "A") { patch(mat, box, { baked: true, mirror }); mirrored = true; mirror.floor = m; mirror.hide.push(m); mat.envMapIntensity = 1; }
       else patch(mat, box, { baked: true });
       if (mat.map) mat.map.anisotropy = 8; if (mat.normalMap) mat.normalMap.anisotropy = 4;
     } else if (nm === "glass") {
@@ -119,7 +128,7 @@ export function assemble(a, box, mirror) {
     const c = new THREE.Box3(); g.children.forEach((m) => { m.geometry.computeBoundingBox(); c.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrix)); });
     const p = c.getCenter(new THREE.Vector3()); g.position.copy(p); g.children.forEach((m) => { m.matrix.premultiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)); }); group.add(g);
   }
-  return { group, hs, baked, glow };
+  return { group, hs, baked, glow, mirrored };
 }
 
 // 拍反射圖時才出現的燈具光源：烘焙燈光本身看不見，金屬與玻璃卻需要反射到它們
