@@ -580,7 +580,7 @@ const ROOMS = {
     door("toGallery", 1.2, 2.3, -3.46, 1.6, Math.PI / 2); sign("← B 展廳", -3.48, 2.62, 1.6, Math.PI / 2);
     stick("catalog", print(T.sign("拍賣目錄", "#5a1012", "#e8c878"), .24, .06, .1), [-.32, .8355, -.88], [-Math.PI / 2, 0, .12]);
     r.obs.push([-3.1, -3, 1.5, -2.55], [-1.05, -1.45, 1.05, -.35], [-.3, -.35, .3, .3], [2.1, 1.5, 3.05, 2.5], [1.15, 1.95, 1.95, 2.75], [-1.55, 2.5, -.85, 3], [-3.5, -1.2, -2.85, .05], [2.4, -2.65, 3.05, -2.05], [1.7, -2.8, 2.3, -2.15]);
-    const rose = cyl(.46, .5, .05, patch(M({ color: 0xa89f8c, roughness: .9 }), k.box), 48, g); rose.position.set(0, 3.176, -.4); rose.castShadow = false; // 吊燈的石膏燈座
+    const rose = cyl(.46, .5, .05, patch(M({ color: 0xa89f8c, roughness: .9, emissive: 0x9a8468, emissiveIntensity: .3 }), k.box), 48, g); rose.position.set(0, 3.176, -.4); rose.castShadow = false; // 吊燈的石膏燈座
     // 雨：貼在玻璃上的捲動貼圖，只蓋窗格範圍；偶爾打雷
     const rainTex = canvasTex("rain", 256, 256, (x, w, h) => { x.strokeStyle = "rgba(190,210,230,.55)"; x.lineWidth = 1.2; for (let i = 0; i < 90; i++) { const px = Math.random() * w, py = Math.random() * h, l = 10 + Math.random() * 18; x.beginPath(); x.moveTo(px, py); x.lineTo(px - l * .18, py + l); x.stroke(); } }, [2, 2]);
     rainTex.wrapS = rainTex.wrapT = THREE.RepeatWrapping;
