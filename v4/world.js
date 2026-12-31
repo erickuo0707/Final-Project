@@ -4,7 +4,6 @@
  */
 import * as THREE from "../v2/fx3d/vendor/three.module.min.js";
 import { assets, loadGallery, loadRoom, cloneRig, assemble, makeMirror, patch, lampProxies } from "./blender_rooms.js";
-import { viseme, JAW, PAUSE } from "./viseme.js";
 
 const $ = (id) => document.getElementById(id);
 const A = (p) => "../" + p;
@@ -379,12 +378,12 @@ function reliefPerson(src, box) {
 // ---------------------------------------------------------------- 有骨架的 3D 角色（站立呼吸、走路、轉頭看玩家）
 const STRIDE = 1.25 / 1.1667; // 走路動作原本的速度（公尺／秒），用來讓腳步跟移動速度對上
 function rigPerson(gltf, box) {
-  const g = new THREE.Group(), body = cloneRig(gltf.scene), bones = {}, face = {}, jaws = []; g.add(body); g.userData.rigged = true;
+  const g = new THREE.Group(), body = cloneRig(gltf.scene), bones = {}, face = {}; g.add(body); g.userData.rigged = true;
   body.traverse((o) => {
     if (o.isBone) bones[o.name.replace(/\W/g, "")] = o;
     if (!o.isSkinnedMesh) return;
     o.castShadow = true; o.frustumCulled = false; o.raycast = () => {};
-    const fx = /^(mouth|eyes)/.exec(o.name)?.[1], m = o.material; if (o.morphTargetInfluences?.length) jaws.push(o);
+    const fx = /^(mouth|eyes)/.exec(o.name)?.[1], m = o.material;
     if (fx) { face[fx] = o; o.visible = false; o.castShadow = false; o.renderOrder = 2; m.map = m.map.clone(); m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -4; } // 嘴型、眨眼的薄片
     m.map.anisotropy = 8; m.metalness = 0; m.roughness = .8; m.emissive.setHex(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = .22; patch(m, box); m.envMapIntensity = .8;
   });
@@ -392,8 +391,7 @@ function rigPerson(gltf, box) {
   const mixer = new THREE.AnimationMixer(body), act = (n) => { const a = mixer.clipAction(gltf.animations.find((c) => c.name.startsWith(n))); a.play(); return a; }, idle = act("idle"), walk = act("walk");
   idle.time = Math.random() * 4; walk.setEffectiveWeight(0);
   let t0 = null, w = 0, look = 0; const rest = {}, last = new THREE.Vector3(), q = new THREE.Quaternion(), pq = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
-  let talk = null, jaw = 0, blinkT = null, said = "";
-  g.userData.say = (text) => { if (text === said && talk) return; said = text; talk = text ? { text: [...text].slice(0, 90).join(""), t: -.15 } : null; };
+  let blinkT = null;
   g.userData.tick = (t, px, pz) => {
     const dt = t0 === null ? .016 : Math.min(.1, Math.max(.001, t - t0)); if (t0 === null) last.copy(g.position); t0 = t;
     const v = Math.min(2.5, Math.hypot(g.position.x - last.x, g.position.z - last.z) / dt); last.copy(g.position);
@@ -403,14 +401,6 @@ function rigPerson(gltf, box) {
     // 眨眼：半閉→全閉→半閉
     if (blinkT === null || t > blinkT + .17) blinkT = t + rnd(2, 5.5); const bk = t - blinkT;
     if (face.eyes) { face.eyes.visible = bk >= 0; if (bk >= 0) face.eyes.material.map.offset.x = bk > .045 && bk < .12 ? .5 : 0; }
-    // 說話：依每個字的讀音連續開合，標點停頓；人還在走路就先等他站定
-    let k = -1;
-    if (talk && w < .4 && !g.userData.path?.length) {
-      talk.t += dt; const u = Math.max(0, talk.t / .19), ch = talk.text[Math.floor(u)];
-      if (ch === undefined) talk = null; else if (!PAUSE.test(ch)) k = viseme(ch, u % 1);
-    }
-    if (face.mouth) { face.mouth.visible = k >= 0; if (k >= 0) face.mouth.material.map.offset.x = k / 9; }
-    jaw += ((k < 0 ? 0 : JAW[k]) - jaw) * Math.min(1, dt * 18); for (const o of jaws) o.morphTargetInfluences[0] = jaw;
     const dx = px - g.position.x, dz = pz - g.position.z, a = Math.atan2(dx, dz) - g.rotation.y, d = Math.atan2(Math.sin(a), Math.cos(a)); // 頭轉向玩家，太後面就不硬轉
     look += ((w < .3 && Math.hypot(dx, dz) < 6 && Math.abs(d) < 1.9 ? Math.max(-.85, Math.min(.85, d)) : 0) - look) * Math.min(1, dt * 4);
     for (const n of ["neck01", "head"]) { const b = bones[n]; if (!b) continue; (rest[n] ||= new THREE.Quaternion()).copy(b.quaternion); b.parent.getWorldQuaternion(pq); q.setFromAxisAngle(UP, look * .5); b.quaternion.premultiply(q.premultiply(pq.clone().invert()).multiply(pq)); b.updateMatrixWorld(true); }
@@ -906,12 +896,6 @@ function applyEmote(f) {
 // ---------------------------------------------------------------- 法庭：傳喚證人、鏡頭定格、異議的閃光
 let hold = null;
 // 證人席只能從後方開口進出，避免穿過欄杆
-// 讓證人開口說話（嘴型跟著台詞走）；其他人閉嘴
-let lastSaid = "";
-function courtSay(wid, text) {
-  if (lastSaid === wid + text) return; lastSaid = wid + text;
-  for (const [id, f] of Object.entries(built.courtroom?.figs || {})) f.userData.say?.(id === wid ? text : "");
-}
 function courtCall(wid) {
   const r = built.courtroom; if (!r) return;
   for (const [id, f] of Object.entries(r.figs)) {
@@ -1156,7 +1140,7 @@ window.WORLD = {
     for (const [hid, obj] of Object.entries(r.hs)) if (!obj.visible && !obj.userData.glint) obj.visible = true;
   },
   setBusy(v) { busy = v; if (v) { autoWalk = null; keys.clear(); } },
-  leave, enter, cutscene, courtCall, courtSay, courtView, punch, emote,
+  leave, enter, cutscene, courtCall, courtView, punch, emote,
   // 測試用：目前站位、可互動物件、把某個熱區物件投影到畫面座標
   debug: {
     get pr() { return curPR; },

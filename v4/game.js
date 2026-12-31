@@ -1533,7 +1533,6 @@
     if (in3d) {
       $("overlay").classList.add("see3d"); document.body.classList.add("court-open"); window.WORLD.setBusy(true);
       window.WORLD.courtView(tab); if (tab === "ask") window.WORLD.courtCall(witnessId);
-      window.WORLD.courtSay?.(tab === "ask" ? witnessId : "", tab === "ask" && line.tone !== "waiting" ? line.text : "");
     }
     bindCourt(tab, witnessId);
     if (tab === "challenge" && previousScroll != null) {
