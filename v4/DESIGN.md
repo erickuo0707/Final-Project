@@ -7,3 +7,4 @@
 - `blender_rooms.js`：載入模型、光照貼圖、房間校正反射、地板即時倒影（`?nomirror` 可關閉；手機預設關閉）。
 - 人物：`models/zhou.glb` 由手繪立繪轉成的立體模型（輪廓充氣成形、正面投影原畫），轉換腳本在 Blender 端。
 - 素材：Poly Haven（CC0）、MakeHuman 系統素材（CC0）、CMU 動作捕捉（過場動畫）。壁布圖樣自製。
+- 法庭的林書妍、陳建中、王冠宇是有骨架的 3D 角色（`models/char_<id>.glb`，含 idle／walk 兩段動作），由 `world.js` 的 `rigPerson` 控制；其他人物仍是立繪。

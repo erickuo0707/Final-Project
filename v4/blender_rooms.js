@@ -22,8 +22,17 @@ export async function loadGallery(onProgress) {
 
 export async function loadRoom(id) {
   const [room, A, B, meta] = await Promise.all([loadGLB(`models/${id}.glb`), loadTex(`models/${id}_lmA.webp`), loadTex(`models/${id}_lmB.webp`), fetch(`models/${id}_lm.json`).then((r) => r.json())]);
+  if (id === "courtroom") await loadChars();
   for (const t of [A, B]) lightTex(t);
   assets[id] = { scene: room.scene, lm: { A, B }, range: meta.range };
+}
+// 有骨架的角色：models/char_<id>.glb，內含 idle、walk 兩段動作
+export const CHARS = ["curator", "guard", "cleaner"];
+async function loadChars() { assets.chars = Object.fromEntries(await Promise.all(CHARS.map(async (id) => [id, await loadGLB(`models/char_${id}.glb`)]))); }
+export function cloneRig(src) { // 複製帶骨架的模型：骨頭要重新對應到新的節點
+  const copy = src.clone(), from = [], to = []; src.traverse((o) => from.push(o)); copy.traverse((o) => to.push(o));
+  from.forEach((o, i) => { if (o.isSkinnedMesh) { const m = to[i]; m.material = o.material.clone(); m.bind(new THREE.Skeleton(o.skeleton.bones.map((b) => to[from.indexOf(b)]), o.skeleton.boneInverses), o.bindMatrix); } });
+  return copy;
 }
 const lightTex = (t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.channel = 1; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; };
 

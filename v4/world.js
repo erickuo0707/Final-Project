@@ -3,7 +3,7 @@
  * 每個可互動物件對應 v2 的一個熱區 id；點到物件就呼叫 game.js 傳進來的動作，案件判定完全沿用 v2。
  */
 import * as THREE from "../v2/fx3d/vendor/three.module.min.js";
-import { assets, loadGallery, loadRoom, assemble, makeMirror, patch, lampProxies } from "./blender_rooms.js";
+import { assets, loadGallery, loadRoom, cloneRig, assemble, makeMirror, patch, lampProxies } from "./blender_rooms.js";
 
 const $ = (id) => document.getElementById(id);
 const A = (p) => "../" + p;
@@ -375,6 +375,33 @@ function reliefPerson(src, box) {
   return g;
 }
 
+// ---------------------------------------------------------------- 有骨架的 3D 角色（站立呼吸、走路、轉頭看玩家）
+const STRIDE = 1.25 / 1.1667; // 走路動作原本的速度（公尺／秒），用來讓腳步跟移動速度對上
+function rigPerson(gltf, box) {
+  const g = new THREE.Group(), body = cloneRig(gltf.scene), bones = {}; g.add(body); g.userData.rigged = true;
+  body.traverse((o) => {
+    if (o.isBone) bones[o.name.replace(/\W/g, "")] = o;
+    if (!o.isSkinnedMesh) return;
+    o.castShadow = true; o.frustumCulled = false; o.raycast = () => {};
+    const m = o.material; m.map.anisotropy = 8; m.metalness = 0; m.roughness = .8; m.emissive.setHex(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = .22; patch(m, box); m.envMapIntensity = .8;
+  });
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 1.75, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = .87; g.add(hit);
+  const mixer = new THREE.AnimationMixer(body), act = (n) => { const a = mixer.clipAction(gltf.animations.find((c) => c.name.startsWith(n))); a.play(); return a; }, idle = act("idle"), walk = act("walk");
+  idle.time = Math.random() * 4; walk.setEffectiveWeight(0);
+  let t0 = null, w = 0, look = 0; const rest = {}, last = new THREE.Vector3(), q = new THREE.Quaternion(), pq = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+  g.userData.tick = (t, px, pz) => {
+    const dt = t0 === null ? .016 : Math.min(.1, Math.max(.001, t - t0)); if (t0 === null) last.copy(g.position); t0 = t;
+    const v = Math.min(2.5, Math.hypot(g.position.x - last.x, g.position.z - last.z) / dt); last.copy(g.position);
+    w += ((v > .15 ? 1 : 0) - w) * Math.min(1, dt * 8); walk.setEffectiveWeight(w); idle.setEffectiveWeight(1 - w); if (v > .15) walk.setEffectiveTimeScale(v / STRIDE);
+    for (const n in rest) bones[n].quaternion.copy(rest[n]); // 先還原上一格的轉頭，否則會一直累加
+    mixer.update(dt);
+    const dx = px - g.position.x, dz = pz - g.position.z, a = Math.atan2(dx, dz) - g.rotation.y, d = Math.atan2(Math.sin(a), Math.cos(a)); // 頭轉向玩家，太後面就不硬轉
+    look += ((w < .3 && Math.hypot(dx, dz) < 6 && Math.abs(d) < 1.9 ? Math.max(-.85, Math.min(.85, d)) : 0) - look) * Math.min(1, dt * 4);
+    for (const n of ["neck01", "head"]) { const b = bones[n]; if (!b) continue; (rest[n] ||= new THREE.Quaternion()).copy(b.quaternion); b.parent.getWorldQuaternion(pq); q.setFromAxisAngle(UP, look * .5); b.quaternion.premultiply(q.premultiply(pq.clone().invert()).multiply(pq)); b.updateMatrixWorld(true); }
+  };
+  return g;
+}
+
 function grp(g, x, z, ry = 0, y = 0) { const o = new THREE.Group(); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o; }
 
 // ---------------------------------------------------------------- Blender 房間的共用骨架
@@ -514,7 +541,7 @@ const ROOMS = {
     for (const z of [4.5, 5.7]) for (const x of [-3.1, 3.1]) r.obs.push([x - 2.05, z - .35, x + 2.05, z + .35]);
     for (const x of [-3.7, 3.7]) r.obs.push([x - 2.3, 3.4, x + 2.3, 3.6]);
     // 人物
-    const add = (id, look, x, y, z, ry) => { const f = person({ glow: .3, ...look }); f.position.set(x, y, z); f.rotation.y = ry; g.add(f); figs[id] = f; hideOnProbe.push(f); return f; };
+    const add = (id, look, x, y, z, ry) => { const f = assets.chars?.[id] ? rigPerson(assets.chars[id], k.box) : person({ glow: .3, ...look }); f.position.set(x, y, z); f.rotation.y = ry; g.add(f); figs[id] = f; hideOnProbe.push(f); return f; };
     hs.judgeFig = add("judge", { coat: 0x0e0e10, pants: 0x0e0e10, hair: 0x9a9a9a, h: 1.05, glasses: true, art: "assets/v2/judge_full.png" }, 0, .95, -5.75, 0);
     const SEATS = { curator: [-4.75, -3.1], guard: [-4.75, -1.9], cleaner: [-4.75, -0.7] };
     const looks = {
@@ -539,7 +566,7 @@ const ROOMS = {
         const path = f.userData.path; if (!path || !path.length) continue;
         const tg = path[0], dx = tg[0] - f.position.x, dz = tg[1] - f.position.z, d = Math.hypot(dx, dz);
         const base = Math.abs(f.position.x) < .7 && f.position.z < -.95 && f.position.z > -2.3 ? .18 : 0; // 站上證人席的踏台
-        if (d > .03) { const st = Math.min(d, (dt || .016) * 1.9); f.position.x += dx / d * st; f.position.z += dz / d * st; f.rotation.y = Math.atan2(dx, dz); f.position.y = base + Math.abs(Math.sin(t * 8)) * .025; }
+        if (d > .03) { const st = Math.min(d, (dt || .016) * (f.userData.rigged ? 1.45 : 1.9)); f.position.x += dx / d * st; f.position.z += dz / d * st; f.rotation.y = Math.atan2(dx, dz); f.position.y = base + (f.userData.rigged ? 0 : Math.abs(Math.sin(t * 8)) * .025); }
         else { f.position.y = base; path.shift(); if (!path.length) f.rotation.y = tg[2]; }
       }
     });
