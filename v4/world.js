@@ -4,6 +4,7 @@
  */
 import * as THREE from "../v2/fx3d/vendor/three.module.min.js";
 import { assets, loadGallery, loadRoom, cloneRig, assemble, makeMirror, patch, lampProxies } from "./blender_rooms.js";
+import { viseme, JAW, PAUSE } from "./viseme.js";
 
 const $ = (id) => document.getElementById(id);
 const A = (p) => "../" + p;
@@ -391,7 +392,6 @@ function rigPerson(gltf, box) {
   const mixer = new THREE.AnimationMixer(body), act = (n) => { const a = mixer.clipAction(gltf.animations.find((c) => c.name.startsWith(n))); a.play(); return a; }, idle = act("idle"), walk = act("walk");
   idle.time = Math.random() * 4; walk.setEffectiveWeight(0);
   let t0 = null, w = 0, look = 0; const rest = {}, last = new THREE.Vector3(), q = new THREE.Quaternion(), pq = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
-  const VIS = [0, 1, 2, 1, 3, 4, 0, 2, 1], OPEN = [.25, .6, 1, .5, .2]; // 微開、半開、張大、圓嘴、露齒
   let talk = null, jaw = 0, blinkT = null, said = "";
   g.userData.say = (text) => { if (text === said && talk) return; said = text; talk = text ? { text: [...text].slice(0, 90).join(""), t: -.15 } : null; };
   g.userData.tick = (t, px, pz) => {
@@ -403,14 +403,14 @@ function rigPerson(gltf, box) {
     // 眨眼：半閉→全閉→半閉
     if (blinkT === null || t > blinkT + .17) blinkT = t + rnd(2, 5.5); const bk = t - blinkT;
     if (face.eyes) { face.eyes.visible = bk >= 0; if (bk >= 0) face.eyes.material.map.offset.x = bk > .045 && bk < .12 ? .5 : 0; }
-    // 說話：依台詞一個字一個嘴型，標點停頓；人還在走路就先等他站定
-    let open = 0;
+    // 說話：依每個字的讀音連續開合，標點停頓；人還在走路就先等他站定
+    let k = -1;
     if (talk && w < .4 && !g.userData.path?.length) {
-      talk.t += dt; const i = Math.max(0, Math.floor(talk.t / .125)), ch = talk.text[i];
-      if (ch === undefined) { talk = null; } else if (!/[\s，。、！？!?…—「」『』：；,.]/.test(ch) && !(talk.t % .125 > .1 && i % 3 === 2)) { const s = VIS[(ch.charCodeAt(0) * 7 + i * 3) % VIS.length]; open = OPEN[s]; if (face.mouth) { face.mouth.material.map.offset.x = s / 5; face.mouth.visible = true; } }
+      talk.t += dt; const u = Math.max(0, talk.t / .19), ch = talk.text[Math.floor(u)];
+      if (ch === undefined) talk = null; else if (!PAUSE.test(ch)) k = viseme(ch, u % 1);
     }
-    if (!open && face.mouth) face.mouth.visible = false;
-    jaw += (open - jaw) * Math.min(1, dt * 22); for (const o of jaws) o.morphTargetInfluences[0] = jaw;
+    if (face.mouth) { face.mouth.visible = k >= 0; if (k >= 0) face.mouth.material.map.offset.x = k / 9; }
+    jaw += ((k < 0 ? 0 : JAW[k]) - jaw) * Math.min(1, dt * 18); for (const o of jaws) o.morphTargetInfluences[0] = jaw;
     const dx = px - g.position.x, dz = pz - g.position.z, a = Math.atan2(dx, dz) - g.rotation.y, d = Math.atan2(Math.sin(a), Math.cos(a)); // 頭轉向玩家，太後面就不硬轉
     look += ((w < .3 && Math.hypot(dx, dz) < 6 && Math.abs(d) < 1.9 ? Math.max(-.85, Math.min(.85, d)) : 0) - look) * Math.min(1, dt * 4);
     for (const n of ["neck01", "head"]) { const b = bones[n]; if (!b) continue; (rest[n] ||= new THREE.Quaternion()).copy(b.quaternion); b.parent.getWorldQuaternion(pq); q.setFromAxisAngle(UP, look * .5); b.quaternion.premultiply(q.premultiply(pq.clone().invert()).multiply(pq)); b.updateMatrixWorld(true); }
